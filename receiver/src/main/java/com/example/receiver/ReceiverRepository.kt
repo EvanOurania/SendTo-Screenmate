@@ -40,6 +40,8 @@ class ReceiverRepository(val context: Context) {
         const val APP_NONE = "none"
         const val APP_MAPS = "maps"
         const val APP_WAZE = "waze"
+        // The chooser's Copy button, which can be hidden or be the default too
+        const val APP_COPY = "copy"
         // Any other app is saved by its package name
 
         // "Let Android pick the app", until v1.2.2: replaced by choosing the app
@@ -47,7 +49,7 @@ class ReceiverRepository(val context: Context) {
 
         // Defaults used until the user changes a setting (e.g. on first launch)
         const val DEFAULT_AUTO_OPEN_APP = APP_WAZE
-        val DEFAULT_CHOOSER_APPS = setOf(APP_MAPS, APP_WAZE)
+        val DEFAULT_CHOOSER_APPS = setOf(APP_MAPS, APP_WAZE, APP_COPY)
         const val DEFAULT_AUTO_OPEN_DELAY = 5 // seconds
         const val DEFAULT_COPY_TO_CLIPBOARD = true
         const val DEFAULT_ONLY_ENCRYPTED = false

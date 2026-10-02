@@ -77,6 +77,8 @@ fun ChooserContent(
                 add(ReceiverRepository.APP_WAZE)
             }
             addAll(otherApps.keys)
+            // Copy is at the bottom, below a line, unless it's the default
+            if (preferredApp == ReceiverRepository.APP_COPY) add(ReceiverRepository.APP_COPY)
         }.sortedByDescending { it == preferredApp }
     }
 
@@ -100,6 +102,14 @@ fun ChooserContent(
             onClose()
         }
     }
+
+    @Composable
+    fun CopyOption() = ChooserOption(
+        icon = painterResource(id = R.drawable.ic_content_copy),
+        label = stringResource(R.string.btn_copy),
+        isPreferred = preferredApp == ReceiverRepository.APP_COPY,
+        onClick = { choose { launcher.copyToClipboard() } }
+    )
 
     Box(
         modifier = Modifier
@@ -147,7 +157,11 @@ fun ChooserContent(
                     ) {
                         if (isAutoOpenEnabled && timeLeft > 0) {
                             Text(
-                                text = stringResource(R.string.auto_opening_msg, timeLeft),
+                                text = if (preferredApp == ReceiverRepository.APP_COPY) {
+                                    stringResource(R.string.auto_copying_msg, timeLeft)
+                                } else {
+                                    stringResource(R.string.auto_opening_msg, timeLeft)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -187,6 +201,7 @@ fun ChooserContent(
                                 isPreferred = app == preferredApp,
                                 onClick = { choose { launcher.openInWaze() } }
                             )
+                            ReceiverRepository.APP_COPY -> CopyOption()
                             else -> OtherAppOption(
                                 otherApps.getValue(app),
                                 isPreferred = app == preferredApp,
@@ -195,14 +210,10 @@ fun ChooserContent(
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                    ChooserOption(
-                        icon = painterResource(id = R.drawable.ic_content_copy),
-                        label = stringResource(R.string.btn_copy),
-                        isPreferred = false,
-                        onClick = { choose { launcher.copyToClipboard() } }
-                    )
+                    if (ReceiverRepository.APP_COPY in shownApps && preferredApp != ReceiverRepository.APP_COPY) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        CopyOption()
+                    }
                 }
 
                 TextButton(

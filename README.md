@@ -62,7 +62,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 ## ⚙️ Receiver settings
 | Setting | Default | What it does |
 |---|---|---|
-| Navigation apps (Google Maps links / addresses and coordinates) | Google Maps and Waze shown, Waze opens | The installed map apps the chooser shows (e.g. GeoShare, Komoot), and the one that opens by itself, or ask every time |
+| Navigation apps (Google Maps links / addresses and coordinates) | Google Maps, Waze and Copy shown, Waze opens | The installed map apps the chooser shows (e.g. GeoShare, Komoot) and whether it shows Copy, and the one that opens by itself (or copies the link), or ask every time |
 | Delay | 5 seconds | Countdown before opening. With 0 the app opens immediately, without the chooser (this keeps split-screen layouts intact) |
 | Auto-copy to clipboard | On | Copies every received link or text |
 | Accept only encrypted messages | Off | Ignores links sent with encryption turned off in the Sender |

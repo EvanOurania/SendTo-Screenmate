@@ -877,7 +877,8 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
 /**
  * The apps to show in the chooser (checkboxes) and the one that opens by itself (radio buttons). The
  * latter is always shown, and so is the only app left ticked, so that the chooser always has one.
- * Google Maps and Waze are saved as APP_MAPS and APP_WAZE, the other apps by package name.
+ * Copy counts as an app. Google Maps, Waze and Copy are saved as APP_MAPS, APP_WAZE and APP_COPY,
+ * the other apps by package name.
  */
 @Composable
 fun ChooserAppsSelector(
@@ -887,7 +888,8 @@ fun ChooserAppsSelector(
     onShownAppsChange: (Set<String>) -> Unit,
     onDefaultAppChange: (String) -> Unit,
 ) {
-    val listedApps = listOf(ReceiverRepository.APP_MAPS, ReceiverRepository.APP_WAZE) + otherApps.map { it.packageName }
+    val listedApps = listOf(ReceiverRepository.APP_MAPS, ReceiverRepository.APP_WAZE) +
+        otherApps.map { it.packageName } + ReceiverRepository.APP_COPY
     val onlyShownApp = listedApps.filter { it in shownApps || it == defaultApp }.singleOrNull()
 
     @Composable
@@ -922,6 +924,7 @@ fun ChooserAppsSelector(
         for (app in otherApps) {
             AppRow(app.packageName, app.label)
         }
+        AppRow(ReceiverRepository.APP_COPY, stringResource(R.string.btn_copy))
         // No auto-open
         ChooserAppRow(
             label = stringResource(R.string.app_none),

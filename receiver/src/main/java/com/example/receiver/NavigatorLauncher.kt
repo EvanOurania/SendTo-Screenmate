@@ -45,12 +45,13 @@ class NavigatorLauncher(
         false
     }
 
-    /** [app] is [ReceiverRepository.APP_MAPS], [ReceiverRepository.APP_WAZE] or another app's package name. */
+    /** [app] is one of the ReceiverRepository.APP_ constants or another app's package name. */
     suspend fun open(app: String) {
         when (app) {
             ReceiverRepository.APP_NONE -> {}
             ReceiverRepository.APP_MAPS -> openInMaps()
             ReceiverRepository.APP_WAZE -> openInWaze()
+            ReceiverRepository.APP_COPY -> copyToClipboard()
             else -> openInApp(app)
         }
     }
@@ -70,17 +71,8 @@ class NavigatorLauncher(
     // The full link: on Android 12+ Google Play services opens short links, and always in Google Maps
     private suspend fun otherAppUri(): String = MapsUtils.getGenericMapsUri(fullUrl.await())
 
-    /** Copies the link, or just the address for a geo: link. */
     fun copyToClipboard() {
-        val qIndex = url.indexOf("q=")
-        val textToCopy = if (url.startsWith("geo:", ignoreCase = true) && qIndex != -1) {
-            Uri.decode(url.substring(qIndex + 2))
-        } else {
-            url
-        }
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("url", textToCopy))
-        Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
+        copyToClipboard(context, url)
     }
 
     private fun openWithPackage(uri: String, packageName: String?) {
@@ -123,6 +115,19 @@ class NavigatorLauncher(
                 .filter { app -> links.any { canOpen(packageManager, it, app.packageName) } }
                 .map { toOtherApp(context, it) }
                 .sortedBy { it.label.lowercase() }
+        }
+
+        /** Copies [url], or just the address for a geo: link. Must be called from the main thread. */
+        fun copyToClipboard(context: Context, url: String) {
+            val qIndex = url.indexOf("q=")
+            val textToCopy = if (url.startsWith("geo:", ignoreCase = true) && qIndex != -1) {
+                Uri.decode(url.substring(qIndex + 2))
+            } else {
+                url
+            }
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard.setPrimaryClip(ClipData.newPlainText("url", textToCopy))
+            Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
         }
 
         /** The app with this package name, or null if it isn't installed (or [packageName] is e.g. APP_MAPS). */

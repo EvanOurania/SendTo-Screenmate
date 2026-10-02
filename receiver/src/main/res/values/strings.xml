@@ -66,6 +66,7 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="auto_open_geo_label">For generic addresses/coords:</string>
     <string name="auto_open_delay_label">Delay: %1$d seconds (0 = instant)</string>
     <string name="auto_opening_msg">Auto-opening in %1$d seconds…</string>
+    <string name="auto_copying_msg">Auto-copying in %1$d seconds…</string>
     <string name="pin_warning_msg">Warning: This generic pin might not resolve correctly in Waze.</string>
     <string name="app_none">Ask Every Time (None)</string>
 

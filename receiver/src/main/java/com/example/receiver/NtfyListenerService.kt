@@ -369,14 +369,23 @@ class NtfyListenerService : Service() {
                         } else {
                             repository.autoOpenGeoApp.first()
                         }
-                        if (autoCopyEnabled) {
+                        val openAction = message.openAction(autoDelay, preferredApp)
+                        // With Copy as the default app it's copied right away below: once is enough
+                        val isCopiedNow = openAction == OpenAction.NAVIGATOR && preferredApp == ReceiverRepository.APP_COPY
+                        if (autoCopyEnabled && !isCopiedNow) {
                             copyReceivedText(targetUrl)
                         }
 
-                        when (message.openAction(autoDelay, preferredApp)) {
+                        when (openAction) {
                             // THE SPLIT-SCREEN SAVER: If delay is 0, launch directly from Service.
                             // This bypasses ChooserActivity task manipulation and keeps split-screen intact.
                             OpenAction.NAVIGATOR -> {
+                                if (isCopiedNow) {
+                                    // As the chooser's Copy button does
+                                    withContext(Dispatchers.Main) { NavigatorLauncher.copyToClipboard(this@NtfyListenerService, rawMapsUrl) }
+                                    return@launch
+                                }
+
                                 // Build the final URI for direct launch
                                 val targetUri = if (preferredApp == ReceiverRepository.APP_WAZE) {
                                     MapsUtils.getWazeUri(rawMapsUrl, MapsUtils.expandShortLink(rawMapsUrl), displayTitle)
