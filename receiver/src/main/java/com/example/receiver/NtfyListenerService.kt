@@ -390,7 +390,8 @@ class NtfyListenerService : Service() {
                                 val targetUri = if (preferredApp == ReceiverRepository.APP_WAZE) {
                                     MapsUtils.getWazeUri(rawMapsUrl, MapsUtils.expandShortLink(rawMapsUrl), displayTitle)
                                 } else if (preferredApp == ReceiverRepository.APP_MAPS) {
-                                    MapsUtils.getMapsUri(rawMapsUrl, MapsUtils.expandShortLink(rawMapsUrl))
+                                    // As in NavigatorLauncher.openInMaps
+                                    MapsUtils.expandShortLink(rawMapsUrl)
                                 } else {
                                     // As in NavigatorLauncher.openInApp
                                     MapsUtils.expandShortLink(finalUrl)

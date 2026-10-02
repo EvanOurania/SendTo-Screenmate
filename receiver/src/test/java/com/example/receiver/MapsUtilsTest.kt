@@ -90,41 +90,10 @@ class MapsUtilsTest {
         assertEquals("waze://?ll=41.8902102,12.4922309&navigate=yes&q=Colosseo", MapsUtils.getWazeUri(url, ""))
     }
 
-    @Test
-    fun testMapsUriForDirectionsWithoutCoordinates() {
-        // Without route details, search the destination instead of using the map center (@...)
-        val url = "https://www.google.com/maps/dir/Roma/Milano,+MI/@43.5,10.9,7z"
-        assertEquals("geo:0,0?q=Milano%2C+MI", MapsUtils.getMapsUri(url))
-    }
-
-    @Test
-    fun testMapsUriForDirectionsWithCoordinates() {
-        val url = "https://www.google.com/maps/dir/Roma/Milano/@43.5,10.9,7z/data=!3m1!4b1!4m13!4m12" +
-            "!1m5!1m1!1s0x132f6196f9928ebb:0xb90f770693656e38!2m2!1d12.4963655!2d41.9027835" +
-            "!1m5!1m1!1s0x4786c1493f1275e7:0x3cffcd13c6740e8d!2m2!1d9.1899820!2d45.4642035"
-        assertEquals("geo:45.4642035,9.1899820?q=45.4642035,9.1899820", MapsUtils.getMapsUri(url))
-    }
-
-    @Test
-    fun testMapsUriForPlaceAndShortLinkIsUnchanged() {
-        val url = "https://www.google.com/maps/place/Colosseo/@41.8902102,12.4922309,17z/data=!3m1!4b1!4m6!3m5" +
-            "!1s0x132f61b6532013ad:0x28f1c82e908503c4!8m2!3d41.8902102!4d12.4922309"
-        assertEquals("geo:41.8902102,12.4922309?q=41.8902102,12.4922309", MapsUtils.getMapsUri(url))
-        assertEquals("https://maps.app.goo.gl/abc123", MapsUtils.getMapsUri("https://maps.app.goo.gl/abc123"))
-    }
-
     // Where a real maps.app.goo.gl link to a place shared from the app redirects to: no coordinates
     private val shortPlaceUrl = "https://maps.app.goo.gl/v4MDUi9mCrh3mNjz8"
     private val fullPlaceUrl = "https://maps.google.com?q=Caf%C3%A9+Heinemann,+Bismarckstra%C3%9Fe+91,+41061+M%C3%B6nchengladbach" +
         "&ftid=0x47b8ac99b0a68bdd:0x8024629be3e9996&entry=gps"
-
-    @Test
-    fun testMapsUriForExpandedShortLink() {
-        // Google Maps can't open short links, but it can open the full link, whatever it contains
-        assertEquals(fullPlaceUrl, MapsUtils.getMapsUri(shortPlaceUrl, fullPlaceUrl))
-        // Not expanded (e.g. offline)
-        assertEquals(shortPlaceUrl, MapsUtils.getMapsUri(shortPlaceUrl, shortPlaceUrl))
-    }
 
     @Test
     fun testWazeUriForExpandedShortLink() {

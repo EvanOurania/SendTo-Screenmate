@@ -57,7 +57,9 @@ class NavigatorLauncher(
     }
 
     suspend fun openInMaps() {
-        openWithPackage(MapsUtils.getMapsUri(url, fullUrl.await()), MAPS_PACKAGE)
+        // The link as it is, but expanded if it's a short link: Google Maps can't open those
+        // (on Android, Google Play services does)
+        openWithPackage(fullUrl.await(), MAPS_PACKAGE)
     }
 
     suspend fun openInWaze() {

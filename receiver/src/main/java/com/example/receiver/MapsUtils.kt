@@ -84,12 +84,6 @@ object MapsUtils {
     }
 
     /**
-     * Like [getMapsUri], for a link and its [fullUrl] (see [expandShortLink]). Google Maps can't open
-     * short links (on Android, Google Play services does), so it gets the full link as it is.
-     */
-    fun getMapsUri(url: String, fullUrl: String): String = if (fullUrl != url) fullUrl else getMapsUri(url)
-
-    /**
      * The destination of a Google Maps directions link: its coordinates ("lat,lon") when they can
      * be identified with certainty, otherwise its name/address. Null if [url] isn't a directions link.
      */
@@ -221,24 +215,6 @@ object MapsUtils {
         var decimal = degrees.toDouble() + (minutes.toDouble() / 60.0) + (seconds.toDouble() / 3600.0)
         if (direction == "S" || direction == "W") decimal *= -1.0
         return decimal
-    }
-
-    /**
-     * Formats the URI to open in Google Maps: a pin on the place, or on the route's destination,
-     * when the link contains it, otherwise the link itself.
-     */
-    fun getMapsUri(url: String): String {
-        // Routes: the destination only, as in getWazeUri. The map center (@...) lies somewhere along the route.
-        extractDirectionsDestination(url)?.let { destination ->
-            return if (COORDS_ONLY.matches(destination)) {
-                "geo:$destination?q=$destination"
-            } else {
-                "geo:0,0?q=${URLEncoder.encode(destination, StandardCharsets.UTF_8.toString())}"
-            }
-        }
-
-        val coords = extractCoordinates(url)
-        return if (coords != null) "geo:$coords?q=$coords" else url
     }
 
     /**
