@@ -71,8 +71,10 @@ class NavigatorLauncher(
     suspend fun hasStopsBeforeDestination(): Boolean = MapsUtils.hasStopsBeforeDestination(fullUrl.await())
 
     suspend fun openInWaze() {
-        val firstStop = ReceiverRepository(context).wazeRouteFirstStop.first()
-        openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title, firstStop), WAZE_PACKAGE)
+        val repository = ReceiverRepository(context)
+        val firstStop = repository.wazeRouteFirstStop.first()
+        val navigate = repository.wazeStartNavigation.first()
+        openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title, firstStop, navigate), WAZE_PACKAGE)
     }
 
     /**

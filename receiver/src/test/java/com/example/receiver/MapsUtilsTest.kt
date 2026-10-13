@@ -59,6 +59,22 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testWazeUriWithoutNavigating() {
+        // Waze shows the place, and "Go" starts navigating
+        val place = "https://www.google.com/maps/place/Colosseo/@41.8902102,12.4922309,17z/data=!3m1!4b1!4m6!3m5" +
+            "!1s0x132f61b6532013ad:0x28f1c82e908503c4!8m2!3d41.8902102!4d12.4922309"
+        assertEquals("waze://?ll=41.8902102,12.4922309&q=Colosseo", MapsUtils.getWazeUri(place, "", navigate = false))
+        assertEquals(
+            "waze://?q=Firenze",
+            MapsUtils.getWazeUri("https://www.google.com/maps/dir/Roma/Firenze/Milano", "", firstStop = true, navigate = false)
+        )
+        assertEquals(
+            "waze://?q=https%3A%2F%2Fmaps.app.goo.gl%2Fabc123",
+            MapsUtils.getWazeUri("https://maps.app.goo.gl/abc123", "", navigate = false)
+        )
+    }
+
+    @Test
     fun testWazeUriForFirstStop() {
         // From the user's location (empty start), the only stop is also the first one
         assertEquals(

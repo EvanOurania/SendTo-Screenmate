@@ -79,10 +79,10 @@ object MapsUtils {
      * Like [getWazeUri], for a link and its [fullUrl] (see [expandShortLink]): the full link gives Waze
      * the exact destination when it contains coordinates or a route, otherwise the original link is used.
      */
-    fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false): String {
+    fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String {
         val isUsable = fullUrl != url &&
             (extractRouteStop(fullUrl) != null || extractCoordinates(fullUrl) != null)
-        return getWazeUri(if (isUsable) fullUrl else url, title, firstStop)
+        return getWazeUri(if (isUsable) fullUrl else url, title, firstStop, navigate)
     }
 
     /**
@@ -236,15 +236,17 @@ object MapsUtils {
     /**
      * Formats a Waze-specific URI, including place name as a label if available. For a route, Waze
      * can't take several stops: it navigates to the destination or, with [firstStop], to the first stop.
+     * With [navigate] Waze starts navigating right away; otherwise it shows the place, and "Go" starts.
      */
-    fun getWazeUri(url: String, title: String, firstStop: Boolean = false): String {
+    fun getWazeUri(url: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String {
+        val navigateParam = if (navigate) "&navigate=yes" else ""
         // Routes: one stop only. The map center (@...) lies somewhere along the route and the shared
         // title may name another stop, so neither of them is used here.
         extractRouteStop(url, firstStop)?.let { stop ->
             return if (COORDS_ONLY.matches(stop)) {
-                "waze://?ll=$stop&navigate=yes"
+                "waze://?ll=$stop$navigateParam"
             } else {
-                "waze://?q=${URLEncoder.encode(stop, StandardCharsets.UTF_8.toString())}&navigate=yes"
+                "waze://?q=${URLEncoder.encode(stop, StandardCharsets.UTF_8.toString())}$navigateParam"
             }
         }
 
@@ -254,13 +256,13 @@ object MapsUtils {
         return if (coords != null) {
             if (placeName != null && placeName.isNotBlank()) {
                 val encodedPlace = URLEncoder.encode(placeName, StandardCharsets.UTF_8.toString())
-                "waze://?ll=$coords&navigate=yes&q=$encodedPlace"
+                "waze://?ll=$coords$navigateParam&q=$encodedPlace"
             } else {
-                "waze://?ll=$coords&navigate=yes"
+                "waze://?ll=$coords$navigateParam"
             }
         } else {
             val encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8.toString())
-            "waze://?q=$encodedUrl&navigate=yes"
+            "waze://?q=$encodedUrl$navigateParam"
         }
     }
 

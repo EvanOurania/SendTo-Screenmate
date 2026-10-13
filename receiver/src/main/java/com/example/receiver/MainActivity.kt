@@ -330,6 +330,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedChooserGeoApps by repository.chooserGeoApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
     val shareApps by repository.shareApps.collectAsState(initial = emptySet())
     val savedWazeRouteFirstStop by repository.wazeRouteFirstStop.collectAsState(initial = ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP)
+    val savedWazeStartNavigation by repository.wazeStartNavigation.collectAsState(initial = ReceiverRepository.DEFAULT_WAZE_START_NAVIGATION)
     
     var textFieldsLoaded by remember { mutableStateOf(false) }
 
@@ -356,6 +357,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     var chooserMapsApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
     var chooserGeoApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
     var wazeRouteFirstStop by remember { mutableStateOf(ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP) }
+    var wazeStartNavigation by remember { mutableStateOf(ReceiverRepository.DEFAULT_WAZE_START_NAVIGATION) }
     // The apps besides Google Maps and Waze that can open each kind of location
     val otherMapsApps by produceState(emptyList<OtherApp>()) {
         value = NavigatorLauncher.findOtherApps(context, NavigatorLauncher.GOOGLE_MAPS_SAMPLE_LINKS)
@@ -386,6 +388,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     LaunchedEffect(savedChooserMapsApps) { chooserMapsApps = savedChooserMapsApps }
     LaunchedEffect(savedChooserGeoApps) { chooserGeoApps = savedChooserGeoApps }
     LaunchedEffect(savedWazeRouteFirstStop) { wazeRouteFirstStop = savedWazeRouteFirstStop }
+    LaunchedEffect(savedWazeStartNavigation) { wazeStartNavigation = savedWazeStartNavigation }
     LaunchedEffect(savedAutoOpenDelay) { autoOpenDelay = savedAutoOpenDelay }
 
     var showQr by remember { mutableStateOf(false) }
@@ -750,23 +753,6 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
 
                                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
-                                // Routes come only as Google Maps links. Google Maps and the other apps get the whole route.
-                                Text(stringResource(R.string.waze_route_label), style = MaterialTheme.typography.titleSmall)
-                                Column {
-                                    for (firstStop in listOf(false, true)) {
-                                        RadioRow(
-                                            label = stringResource(if (firstStop) R.string.waze_route_first_stop else R.string.waze_route_destination),
-                                            selected = wazeRouteFirstStop == firstStop,
-                                            onClick = {
-                                                wazeRouteFirstStop = firstStop
-                                                scope.launch { repository.saveWazeRouteFirstStop(firstStop) }
-                                            }
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
                                 Text(stringResource(R.string.auto_open_geo_label), style = MaterialTheme.typography.titleSmall)
                                 ChooserAppsSelector(
                                     shownApps = chooserGeoApps,
@@ -784,6 +770,43 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                         scope.launch { repository.saveAutoOpenGeoApp(it) }
                                     }
                                 )
+
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                                // Waze only: its link is built here, while Google Maps and the other apps get
+                                // the link as it is, with routes whole
+                                Text(stringResource(R.string.app_waze), style = MaterialTheme.typography.titleSmall)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                                        Text(stringResource(R.string.waze_start_navigation), style = MaterialTheme.typography.bodyLarge)
+                                        Text(stringResource(R.string.waze_start_navigation_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Switch(
+                                        checked = wazeStartNavigation,
+                                        onCheckedChange = {
+                                            wazeStartNavigation = it
+                                            scope.launch { repository.saveWazeStartNavigation(it) }
+                                        }
+                                    )
+                                }
+                                // Routes come only as Google Maps links
+                                Text(stringResource(R.string.waze_route_label), style = MaterialTheme.typography.bodyLarge)
+                                Column {
+                                    for (firstStop in listOf(false, true)) {
+                                        RadioRow(
+                                            label = stringResource(if (firstStop) R.string.waze_route_first_stop else R.string.waze_route_destination),
+                                            selected = wazeRouteFirstStop == firstStop,
+                                            onClick = {
+                                                wazeRouteFirstStop = firstStop
+                                                scope.launch { repository.saveWazeRouteFirstStop(firstStop) }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -796,7 +819,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                                         Text(stringResource(R.string.copy_to_clipboard), style = MaterialTheme.typography.bodyLarge)
                                         Text(stringResource(R.string.copy_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -813,7 +836,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                                         Text(stringResource(R.string.pref_only_encrypted), style = MaterialTheme.typography.bodyLarge)
                                         Text(stringResource(R.string.pref_only_encrypted_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }

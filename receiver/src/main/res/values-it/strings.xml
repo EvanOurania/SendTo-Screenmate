@@ -63,7 +63,9 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
 
     <string name="section_auto_open">Navigatori e Apertura Automatica</string>
     <string name="auto_open_maps_label">Per i link Google Maps:</string>
-    <string name="waze_route_label">Percorsi con più fermate, Waze va verso:</string>
+    <string name="waze_route_label">Percorsi con più fermate, va verso:</string>
+    <string name="waze_start_navigation">Avvia subito la navigazione</string>
+    <string name="waze_start_navigation_note">Se è spento, Waze mostra la destinazione e parte quando tocchi \"Vai\"</string>
     <string name="waze_route_destination">La destinazione finale</string>
     <string name="waze_route_first_stop">La prima fermata</string>
     <string name="waze_to_destination">Verso la destinazione finale</string>

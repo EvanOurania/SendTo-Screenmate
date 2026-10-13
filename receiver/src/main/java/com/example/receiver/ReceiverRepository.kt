@@ -34,6 +34,8 @@ class ReceiverRepository(val context: Context) {
         val SHARE_APPS_KEY = stringSetPreferencesKey("share_apps")
         // For a route with several stops, Waze goes to the first stop instead of the destination
         val WAZE_ROUTE_FIRST_STOP_KEY = booleanPreferencesKey("waze_route_first_stop")
+        // Waze starts navigating right away, instead of showing the place until "Go" is tapped
+        val WAZE_START_NAVIGATION_KEY = booleanPreferencesKey("waze_start_navigation")
         val AUTO_OPEN_DELAY_KEY = intPreferencesKey("auto_open_delay")
         
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
@@ -55,6 +57,7 @@ class ReceiverRepository(val context: Context) {
         const val DEFAULT_AUTO_OPEN_APP = APP_WAZE
         val DEFAULT_CHOOSER_APPS = setOf(APP_MAPS, APP_WAZE, APP_COPY)
         const val DEFAULT_WAZE_ROUTE_FIRST_STOP = false
+        const val DEFAULT_WAZE_START_NAVIGATION = true
         const val DEFAULT_AUTO_OPEN_DELAY = 5 // seconds
         const val DEFAULT_COPY_TO_CLIPBOARD = true
         const val DEFAULT_ONLY_ENCRYPTED = false
@@ -152,6 +155,11 @@ class ReceiverRepository(val context: Context) {
     val wazeRouteFirstStop: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[WAZE_ROUTE_FIRST_STOP_KEY] ?: DEFAULT_WAZE_ROUTE_FIRST_STOP
+        }
+
+    val wazeStartNavigation: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[WAZE_START_NAVIGATION_KEY] ?: DEFAULT_WAZE_START_NAVIGATION
         }
 
     val autoOpenDelay: Flow<Int> = context.dataStore.data
@@ -260,6 +268,12 @@ class ReceiverRepository(val context: Context) {
     suspend fun saveWazeRouteFirstStop(firstStop: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[WAZE_ROUTE_FIRST_STOP_KEY] = firstStop
+        }
+    }
+
+    suspend fun saveWazeStartNavigation(startNavigation: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[WAZE_START_NAVIGATION_KEY] = startNavigation
         }
     }
 
