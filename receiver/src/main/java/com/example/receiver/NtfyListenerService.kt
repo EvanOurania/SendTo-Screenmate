@@ -379,45 +379,11 @@ class NtfyListenerService : Service() {
                         when (openAction) {
                             // THE SPLIT-SCREEN SAVER: If delay is 0, launch directly from Service.
                             // This bypasses ChooserActivity task manipulation and keeps split-screen intact.
-                            OpenAction.NAVIGATOR -> {
-                                if (isCopiedNow) {
-                                    // As the chooser's Copy button does
-                                    withContext(Dispatchers.Main) { NavigatorLauncher.copyToClipboard(this@NtfyListenerService, rawMapsUrl) }
-                                    return@launch
-                                }
-
-                                // Build the final URI for direct launch
-                                val targetUri = if (preferredApp == ReceiverRepository.APP_WAZE) {
-                                    MapsUtils.getWazeUri(rawMapsUrl, MapsUtils.expandShortLink(rawMapsUrl), displayTitle)
-                                } else if (preferredApp == ReceiverRepository.APP_MAPS) {
-                                    // As in NavigatorLauncher.openInMaps
-                                    MapsUtils.expandShortLink(rawMapsUrl)
-                                } else {
-                                    // As in NavigatorLauncher.openInApp
-                                    MapsUtils.expandShortLink(finalUrl)
-                                }
-
-                                // Target the chosen app explicitly, otherwise a geo: link may open in another navigator
-                                val targetPackage = when (preferredApp) {
-                                    ReceiverRepository.APP_MAPS -> "com.google.android.apps.maps"
-                                    ReceiverRepository.APP_WAZE -> "com.waze"
-                                    else -> preferredApp // Another app's package name
-                                }
-                                val directIntent = Intent(Intent.ACTION_VIEW, targetUri.toUri()).apply {
-                                    // MINIMAL FLAGS: NEW_TASK is required from service, SINGLE_TOP preserves the split-screen activity
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                    setPackage(targetPackage)
-                                }
-                                try {
-                                    startActivity(directIntent)
-                                } catch (_: Exception) {
-                                    // Chosen app not installed: let Android pick one, like ChooserActivity does
-                                    if (targetPackage != null) {
-                                        try {
-                                            startActivity(directIntent.setPackage(null))
-                                        } catch (_: Exception) {}
-                                    }
-                                }
+                            // NavigatorLauncher, shared with the chooser, uses minimal flags: NEW_TASK is
+                            // required from a service, SINGLE_TOP preserves the split-screen activity.
+                            // On the main thread for its toasts.
+                            OpenAction.NAVIGATOR -> withContext(Dispatchers.Main) {
+                                NavigatorLauncher(this@NtfyListenerService, rawMapsUrl, displayTitle, this).open(preferredApp)
                             }
 
                             // For locations with delay, show the chooser and its countdown

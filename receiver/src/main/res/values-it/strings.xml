@@ -75,6 +75,10 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="app_waze">Waze</string>
     <string name="chooser_apps_show">Mostra</string>
     <string name="chooser_apps_default">Predefinita</string>
+    <string name="add_share_app">+ Aggiungi app</string>
+    <string name="add_share_app_title">Aggiungi un\'app</string>
+    <string name="add_share_app_note">Le app che ricevono la posizione con \"Condividi\", come ScreenMate Dash. Compariranno in entrambi gli elenchi.</string>
+    <string name="remove_app">Rimuovi</string>
     <string name="btn_copy">Copia</string>
     <string name="pref_notification_buttons">Pulsanti della Notifica</string>
     <string name="pref_show_restart">Mostra pulsante Riavvia</string>

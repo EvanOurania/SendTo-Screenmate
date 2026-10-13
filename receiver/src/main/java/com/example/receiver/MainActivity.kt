@@ -40,7 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -325,6 +328,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedAutoOpenGeoApp by repository.autoOpenGeoApp.collectAsState(initial = ReceiverRepository.DEFAULT_AUTO_OPEN_APP)
     val savedChooserMapsApps by repository.chooserMapsApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
     val savedChooserGeoApps by repository.chooserGeoApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
+    val shareApps by repository.shareApps.collectAsState(initial = emptySet())
     
     var textFieldsLoaded by remember { mutableStateOf(false) }
 
@@ -728,6 +732,9 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                     shownApps = chooserMapsApps,
                                     defaultApp = autoOpenMapsApp,
                                     otherApps = otherMapsApps,
+                                    shareApps = shareApps,
+                                    onAddShareApp = { scope.launch { repository.addShareApp(it) } },
+                                    onRemoveShareApp = { scope.launch { repository.removeShareApp(it) } },
                                     onShownAppsChange = {
                                         chooserMapsApps = it
                                         scope.launch { repository.saveChooserMapsApps(it) }
@@ -745,6 +752,9 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                     shownApps = chooserGeoApps,
                                     defaultApp = autoOpenGeoApp,
                                     otherApps = otherGeoApps,
+                                    shareApps = shareApps,
+                                    onAddShareApp = { scope.launch { repository.addShareApp(it) } },
+                                    onRemoveShareApp = { scope.launch { repository.removeShareApp(it) } },
                                     onShownAppsChange = {
                                         chooserGeoApps = it
                                         scope.launch { repository.saveChooserGeoApps(it) }
@@ -878,23 +888,48 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
  * The apps to show in the chooser (checkboxes) and the one that opens by itself (radio buttons). The
  * latter is always shown, and so is the only app left ticked, so that the chooser always has one.
  * Copy counts as an app. Google Maps, Waze and Copy are saved as APP_MAPS, APP_WAZE and APP_COPY,
- * the other apps by package name.
+ * the other apps by package name. Below the apps found by themselves ([otherApps]) come those the user
+ * added among the apps that take shares ([shareApps]), which can be removed.
  */
 @Composable
 fun ChooserAppsSelector(
     shownApps: Set<String>,
     defaultApp: String,
     otherApps: List<OtherApp>,
+    shareApps: Set<String>,
     onShownAppsChange: (Set<String>) -> Unit,
     onDefaultAppChange: (String) -> Unit,
+    onAddShareApp: (String) -> Unit,
+    onRemoveShareApp: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val addedApps = remember(shareApps, otherApps) {
+        shareApps.mapNotNull { NavigatorLauncher.loadApp(context, it) }
+            .filter { added -> otherApps.none { it.packageName == added.packageName } }
+            .sortedBy { it.label.lowercase() }
+    }
+    var showAddDialog by remember { mutableStateOf(false) }
     val listedApps = listOf(ReceiverRepository.APP_MAPS, ReceiverRepository.APP_WAZE) +
-        otherApps.map { it.packageName } + ReceiverRepository.APP_COPY
+        otherApps.map { it.packageName } + addedApps.map { it.packageName } + ReceiverRepository.APP_COPY
     val onlyShownApp = listedApps.filter { it in shownApps || it == defaultApp }.singleOrNull()
 
+    // Each column is as wide as its header, and at least as wide as a radio button or a checkbox:
+    // the first header starts at the margin like the section's title, and the headers never overlap
+    val headerStyle = MaterialTheme.typography.labelSmall
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    fun columnWidth(header: String): Dp =
+        with(density) { textMeasurer.measure(header, headerStyle).size.width.toDp() }.coerceAtLeast(48.dp)
+    val defaultHeader = stringResource(R.string.chooser_apps_default)
+    val showHeader = stringResource(R.string.chooser_apps_show)
+    val defaultColumnWidth = columnWidth(defaultHeader)
+    val showColumnWidth = columnWidth(showHeader)
+
     @Composable
-    fun AppRow(app: String, label: String) {
+    fun AppRow(app: String, label: String, onRemove: (() -> Unit)? = null) {
         ChooserAppRow(
+            defaultColumnWidth = defaultColumnWidth,
+            showColumnWidth = showColumnWidth,
             label = label,
             shown = app in shownApps || app == defaultApp,
             canHide = app != defaultApp && app != onlyShownApp,
@@ -904,29 +939,30 @@ fun ChooserAppsSelector(
                 onDefaultAppChange(app)
                 // Still shown if another app becomes the default
                 if (app !in shownApps) onShownAppsChange(shownApps + app)
-            }
+            },
+            onRemove = onRemove
         )
     }
 
     Column {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.chooser_apps_show),
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.width(48.dp)
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(text = stringResource(R.string.chooser_apps_default), style = MaterialTheme.typography.labelSmall)
+            Text(defaultHeader, style = headerStyle, textAlign = TextAlign.Center, modifier = Modifier.width(defaultColumnWidth))
+            Spacer(modifier = Modifier.width(CHOOSER_APPS_COLUMN_GAP))
+            Text(showHeader, style = headerStyle, textAlign = TextAlign.Center, modifier = Modifier.width(showColumnWidth))
         }
         AppRow(ReceiverRepository.APP_MAPS, stringResource(R.string.app_maps))
         AppRow(ReceiverRepository.APP_WAZE, stringResource(R.string.app_waze))
         for (app in otherApps) {
             AppRow(app.packageName, app.label)
         }
+        for (app in addedApps) {
+            AppRow(app.packageName, app.label, onRemove = { onRemoveShareApp(app.packageName) })
+        }
         AppRow(ReceiverRepository.APP_COPY, stringResource(R.string.btn_copy))
         // No auto-open
         ChooserAppRow(
+            defaultColumnWidth = defaultColumnWidth,
+            showColumnWidth = showColumnWidth,
             label = stringResource(R.string.app_none),
             shown = null,
             canHide = false,
@@ -934,32 +970,100 @@ fun ChooserAppsSelector(
             onShownChange = {},
             onSetDefault = { onDefaultAppChange(ReceiverRepository.APP_NONE) }
         )
+        TextButton(onClick = { showAddDialog = true }) {
+            Text(stringResource(R.string.add_share_app))
+        }
+    }
+
+    if (showAddDialog) {
+        AddShareAppDialog(
+            excludedApps = listedApps.toSet(),
+            onAdd = { app ->
+                onAddShareApp(app)
+                onShownAppsChange(shownApps + app)
+                showAddDialog = false
+            },
+            onDismiss = { showAddDialog = false }
+        )
     }
 }
 
 /** [shown] is null for a row without the checkbox. */
 @Composable
 fun ChooserAppRow(
+    defaultColumnWidth: Dp,
+    showColumnWidth: Dp,
     label: String,
     shown: Boolean?,
     canHide: Boolean,
     isDefault: Boolean,
     onShownChange: (Boolean) -> Unit,
     onSetDefault: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (shown != null) {
-            Checkbox(checked = shown, onCheckedChange = onShownChange, enabled = !shown || canHide)
-        } else {
-            Spacer(modifier = Modifier.width(48.dp))
+        Box(modifier = Modifier.width(defaultColumnWidth), contentAlignment = Alignment.Center) {
+            RadioButton(selected = isDefault, onClick = onSetDefault)
+        }
+        Spacer(modifier = Modifier.width(CHOOSER_APPS_COLUMN_GAP))
+        Box(modifier = Modifier.width(showColumnWidth), contentAlignment = Alignment.Center) {
+            if (shown != null) {
+                Checkbox(checked = shown, onCheckedChange = onShownChange, enabled = !shown || canHide)
+            }
         }
         Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        RadioButton(selected = isDefault, onClick = onSetDefault)
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove_app))
+            }
+        }
     }
 }
+
+/** The apps that take shares, to add one to the chooser's lists. [excludedApps] are listed already. */
+@Composable
+fun AddShareAppDialog(excludedApps: Set<String>, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val apps by produceState<List<OtherApp>?>(null) { value = NavigatorLauncher.findShareApps(context) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_share_app_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.add_share_app_note), style = MaterialTheme.typography.bodySmall)
+                val shownApps = apps
+                if (shownApps == null) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                        items(shownApps.filter { it.packageName !in excludedApps }, key = { it.packageName }) { app ->
+                            val icon = remember(app) { app.icon.asImageBitmap() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onAdd(app.packageName) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(32.dp))
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(text = app.label, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
+        }
+    )
+}
+
+private val CHOOSER_APPS_COLUMN_GAP = 8.dp
 
 @Composable
 fun SectionHeader(text: String) {

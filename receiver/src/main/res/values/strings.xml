@@ -75,6 +75,10 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="app_waze">Waze</string>
     <string name="chooser_apps_show">Show</string>
     <string name="chooser_apps_default">Default</string>
+    <string name="add_share_app">+ Add App</string>
+    <string name="add_share_app_title">Add an App</string>
+    <string name="add_share_app_note">Apps that get the location through \"Share\", such as ScreenMate Dash. They\'ll appear in both lists.</string>
+    <string name="remove_app">Remove</string>
     <string name="btn_copy">Copy</string>
     <string name="pref_notification_buttons">Notification Buttons</string>
     <string name="pref_show_restart">Show Restart Button</string>

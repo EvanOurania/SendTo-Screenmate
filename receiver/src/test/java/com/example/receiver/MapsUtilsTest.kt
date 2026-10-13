@@ -123,6 +123,25 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testGetTextToCopy() {
+        assertEquals("https://maps.app.goo.gl/abc123", MapsUtils.getTextToCopy("https://maps.app.goo.gl/abc123"))
+        // The Sender's "Send Address", and geo: links from other apps
+        assertEquals("Via Roma 1, Milano", MapsUtils.getTextToCopy("geo:0,0?q=Via%20Roma%201%2C%20Milano"))
+        assertEquals("Via Roma 1", MapsUtils.getTextToCopy("geo:0,0?q=Via+Roma+1"))
+    }
+
+    @Test
+    fun testGetShareText() {
+        assertEquals(
+            "Volkspark Hasenheide\nhttps://maps.app.goo.gl/2ZjYqkBPrcgeVoJS6",
+            MapsUtils.getShareText("https://maps.app.goo.gl/2ZjYqkBPrcgeVoJS6", "Volkspark Hasenheide")
+        )
+        assertEquals("https://maps.app.goo.gl/abc123", MapsUtils.getShareText("https://maps.app.goo.gl/abc123", ""))
+        // An address sent with "Send Address" has itself as the title
+        assertEquals("Via Roma 1", MapsUtils.getShareText("geo:0,0?q=Via%20Roma%201", "Via Roma 1"))
+    }
+
+    @Test
     fun testGetGenericMapsUri() {
         // Test when it should wrap in geo:
         val input = "google.com/maps/place/Rome"

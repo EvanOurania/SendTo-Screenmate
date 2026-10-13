@@ -247,6 +247,21 @@ object MapsUtils {
         }
     }
 
+    /** The text that Copy copies: the link, or just the address (or coordinates) of a geo: link. */
+    fun getTextToCopy(url: String): String {
+        val qIndex = url.indexOf("q=")
+        return if (url.startsWith("geo:", ignoreCase = true) && qIndex != -1) decode(url.substring(qIndex + 2)) else url
+    }
+
+    /**
+     * The text shared with an app that only takes shares (e.g. ScreenMate Dash), like Google Maps shares
+     * a place: its name ([title]) on the first line, then the link, or the address of a geo: link.
+     */
+    fun getShareText(url: String, title: String): String {
+        val text = getTextToCopy(url)
+        return if (title.isBlank() || title == text) text else "$title\n$text"
+    }
+
     /**
      * Formats a generic Maps URI for use with any map provider.
      */

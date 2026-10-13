@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.net.Uri
 import android.widget.Toast
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
@@ -66,15 +65,42 @@ class NavigatorLauncher(
         openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title), WAZE_PACKAGE)
     }
 
+    /**
+     * Opens the location in another app: as a link if the app opens this kind of link, otherwise by
+     * sharing it, for apps that only take shares (e.g. ScreenMate Dash).
+     */
     suspend fun openInApp(packageName: String) {
-        openWithPackage(otherAppUri(), packageName)
+        val uri = otherAppUri()
+        val packageManager = context.packageManager
+        if (!canOpen(packageManager, uri, packageName) && canShareWith(packageManager, packageName)) {
+            shareWith(packageName)
+        } else {
+            openWithPackage(uri, packageName)
+        }
+    }
+
+    // As Google Maps shares a place: the short link as it was sent, which such apps expect
+    private fun shareWith(packageName: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, MapsUtils.getShareText(url, title))
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage(packageName)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, R.string.error_opening_link, Toast.LENGTH_SHORT).show()
+        }
     }
 
     // The full link: on Android 12+ Google Play services opens short links, and always in Google Maps
     private suspend fun otherAppUri(): String = MapsUtils.getGenericMapsUri(fullUrl.await())
 
     fun copyToClipboard() {
-        copyToClipboard(context, url)
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("url", MapsUtils.getTextToCopy(url)))
+        Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
     }
 
     private fun openWithPackage(uri: String, packageName: String?) {
@@ -119,17 +145,19 @@ class NavigatorLauncher(
                 .sortedBy { it.label.lowercase() }
         }
 
-        /** Copies [url], or just the address for a geo: link. Must be called from the main thread. */
-        fun copyToClipboard(context: Context, url: String) {
-            val qIndex = url.indexOf("q=")
-            val textToCopy = if (url.startsWith("geo:", ignoreCase = true) && qIndex != -1) {
-                Uri.decode(url.substring(qIndex + 2))
-            } else {
-                url
-            }
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-            clipboard.setPrimaryClip(ClipData.newPlainText("url", textToCopy))
-            Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
+        /**
+         * The installed apps that take shared text, sorted by name, except Google Maps, Waze and the
+         * ScreenMate apps: almost every app does, so the user picks the ones to add (e.g. ScreenMate Dash).
+         */
+        suspend fun findShareApps(context: Context): List<OtherApp> = withContext(Dispatchers.IO) {
+            val packageManager = context.packageManager
+            val screenMatePrefix = context.packageName.substringBeforeLast('.') + "."
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("text/plain"), PackageManager.MATCH_DEFAULT_ONLY)
+                .map { it.activityInfo.applicationInfo }
+                .distinctBy { it.packageName }
+                .filter { it.packageName != MAPS_PACKAGE && it.packageName != WAZE_PACKAGE && !it.packageName.startsWith(screenMatePrefix) }
+                .map { toOtherApp(context, it) }
+                .sortedBy { it.label.lowercase() }
         }
 
         /** The app with this package name, or null if it isn't installed (or [packageName] is e.g. APP_MAPS). */
@@ -141,6 +169,11 @@ class NavigatorLauncher(
 
         private fun canOpen(packageManager: PackageManager, link: String, packageName: String): Boolean {
             val intent = Intent(Intent.ACTION_VIEW, link.toUri()).setPackage(packageName)
+            return packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
+        }
+
+        private fun canShareWith(packageManager: PackageManager, packageName: String): Boolean {
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(packageName)
             return packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
         }
 

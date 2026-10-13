@@ -30,6 +30,8 @@ class ReceiverRepository(val context: Context) {
         // The apps shown in the chooser
         val CHOOSER_MAPS_APPS_KEY = stringSetPreferencesKey("chooser_maps_apps")
         val CHOOSER_GEO_APPS_KEY = stringSetPreferencesKey("chooser_geo_apps")
+        // Apps that only take shares, added by the user to both lists of apps (e.g. ScreenMate Dash)
+        val SHARE_APPS_KEY = stringSetPreferencesKey("share_apps")
         val AUTO_OPEN_DELAY_KEY = intPreferencesKey("auto_open_delay")
         
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
@@ -139,6 +141,11 @@ class ReceiverRepository(val context: Context) {
             preferences[CHOOSER_GEO_APPS_KEY] ?: DEFAULT_CHOOSER_APPS
         }
 
+    val shareApps: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[SHARE_APPS_KEY] ?: emptySet()
+        }
+
     val autoOpenDelay: Flow<Int> = context.dataStore.data
         .map { preferences ->
             preferences[AUTO_OPEN_DELAY_KEY] ?: DEFAULT_AUTO_OPEN_DELAY
@@ -220,6 +227,25 @@ class ReceiverRepository(val context: Context) {
     suspend fun saveChooserGeoApps(apps: Set<String>) {
         context.dataStore.edit { preferences ->
             preferences[CHOOSER_GEO_APPS_KEY] = apps
+        }
+    }
+
+    suspend fun addShareApp(packageName: String) {
+        context.dataStore.edit { preferences ->
+            preferences[SHARE_APPS_KEY] = (preferences[SHARE_APPS_KEY] ?: emptySet()) + packageName
+        }
+    }
+
+    /** Also takes it out of the chooser, and away from being the default app. */
+    suspend fun removeShareApp(packageName: String) {
+        context.dataStore.edit { preferences ->
+            preferences[SHARE_APPS_KEY] = (preferences[SHARE_APPS_KEY] ?: emptySet()) - packageName
+            for (key in listOf(CHOOSER_MAPS_APPS_KEY, CHOOSER_GEO_APPS_KEY)) {
+                preferences[key]?.let { preferences[key] = it - packageName }
+            }
+            for (key in listOf(AUTO_OPEN_MAPS_APP_KEY, AUTO_OPEN_GEO_APP_KEY)) {
+                if (preferences[key] == packageName) preferences[key] = APP_NONE
+            }
         }
     }
 
