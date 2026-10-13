@@ -66,6 +66,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="waze_route_label">Percorsi con più fermate, Waze va verso:</string>
     <string name="waze_route_destination">La destinazione finale</string>
     <string name="waze_route_first_stop">La prima fermata</string>
+    <string name="waze_to_destination">Verso la destinazione finale</string>
+    <string name="waze_to_first_stop">Verso la prima fermata</string>
     <string name="auto_open_geo_label">Per indirizzi/coordinate:</string>
     <string name="auto_open_delay_label">Ritardo: %1$d secondi (0 = istantaneo)</string>
     <string name="auto_opening_msg">Apertura automatica in %1$d secondi…</string>

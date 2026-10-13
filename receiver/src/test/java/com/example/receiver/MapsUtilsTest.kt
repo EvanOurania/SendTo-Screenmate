@@ -155,6 +155,20 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testHasStopsBeforeDestination() {
+        assertTrue(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir/Roma/Firenze/Milano/@43.5,10.9,7z"))
+        assertTrue(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir//Firenze/Milano"))
+        assertTrue(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir/?api=1&destination=Milano&waypoints=Firenze"))
+        assertTrue(MapsUtils.hasStopsBeforeDestination("https://maps.google.com/maps?saddr=Roma&daddr=Firenze+to:Milano"))
+        // Only a destination: Waze has nothing to choose
+        assertFalse(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir/Roma/Milano/@43.5,10.9,7z"))
+        assertFalse(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir//Colosseo,+Roma/"))
+        assertFalse(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir/?api=1&origin=Roma&destination=Milano"))
+        assertFalse(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/place/Colosseo/@41.89,12.49,17z"))
+        assertFalse(MapsUtils.hasStopsBeforeDestination("https://maps.app.goo.gl/abc123"))
+    }
+
+    @Test
     fun testIsDroppedPinTitle() {
         assertTrue(MapsUtils.isDroppedPinTitle("Dropped pin"))
         assertTrue(MapsUtils.isDroppedPinTitle("Segnaposto"))

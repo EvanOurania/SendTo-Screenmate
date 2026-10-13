@@ -129,6 +129,12 @@ object MapsUtils {
         return stop
     }
 
+    /** Whether [url] is a route with at least one stop between its start and its destination. */
+    fun hasStopsBeforeDestination(url: String): Boolean {
+        val firstStop = extractRouteStop(url, firstStop = true) ?: return false
+        return firstStop != extractRouteStop(url)
+    }
+
     /** "lat,lon" if [text] consists of coordinates only (spaces removed), otherwise null. */
     private fun coordinatesOnly(text: String): String? =
         COORDS_ONLY.find(text)?.let { "${it.groupValues[1]},${it.groupValues[2]}" }

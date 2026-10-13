@@ -18,7 +18,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Chooser and auto-open settings that apply to a location link. */
-data class AutoOpenSettings(val preferredApp: String, val delaySeconds: Int, val chooserApps: Set<String>)
+data class AutoOpenSettings(
+    val preferredApp: String,
+    val delaySeconds: Int,
+    val chooserApps: Set<String>,
+    /** For a route with several stops, Waze goes to the first one instead of the destination. */
+    val wazeRouteFirstStop: Boolean,
+)
 
 /** An installed app, besides Google Maps and Waze, that can open locations. */
 class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
@@ -60,6 +66,9 @@ class NavigatorLauncher(
         // (on Android, Google Play services does)
         openWithPackage(fullUrl.await(), MAPS_PACKAGE)
     }
+
+    /** Whether the link, once expanded, is a route with stops before its destination, so Waze must pick one. */
+    suspend fun hasStopsBeforeDestination(): Boolean = MapsUtils.hasStopsBeforeDestination(fullUrl.await())
 
     suspend fun openInWaze() {
         val firstStop = ReceiverRepository(context).wazeRouteFirstStop.first()
@@ -187,10 +196,12 @@ class NavigatorLauncher(
 
         suspend fun loadSettings(context: Context, url: String): AutoOpenSettings {
             val repository = ReceiverRepository(context)
+            val delay = repository.autoOpenDelay.first()
+            val wazeRouteFirstStop = repository.wazeRouteFirstStop.first()
             return if (MapsUtils.isGoogleMapsLink(url)) {
-                AutoOpenSettings(repository.autoOpenMapsApp.first(), repository.autoOpenDelay.first(), repository.chooserMapsApps.first())
+                AutoOpenSettings(repository.autoOpenMapsApp.first(), delay, repository.chooserMapsApps.first(), wazeRouteFirstStop)
             } else {
-                AutoOpenSettings(repository.autoOpenGeoApp.first(), repository.autoOpenDelay.first(), repository.chooserGeoApps.first())
+                AutoOpenSettings(repository.autoOpenGeoApp.first(), delay, repository.chooserGeoApps.first(), wazeRouteFirstStop)
             }
         }
     }

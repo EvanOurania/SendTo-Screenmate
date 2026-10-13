@@ -1,7 +1,10 @@
 package com.example.receiver
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -81,6 +84,10 @@ fun ChooserContent(
             if (preferredApp == ReceiverRepository.APP_COPY) add(ReceiverRepository.APP_COPY)
         }.sortedByDescending { it == preferredApp }
     }
+
+    // For a route with stops before its destination, the Waze button says which one Waze goes to (see the
+    // settings). Known once a short link is expanded.
+    val hasStopsBeforeDestination by produceState(false) { value = launcher.hasStopsBeforeDestination() }
 
     // Not inside an `if (timeLeft > 0)`: when the countdown reached 0 that condition would remove
     // this effect and cancel the auto-open while it's still running (e.g. expanding a link for Waze)
@@ -199,7 +206,12 @@ fun ChooserContent(
                                 icon = painterResource(id = R.drawable.ic_waze),
                                 label = stringResource(R.string.app_waze),
                                 isPreferred = app == preferredApp,
-                                onClick = { choose { launcher.openInWaze() } }
+                                onClick = { choose { launcher.openInWaze() } },
+                                subtitle = if (hasStopsBeforeDestination) {
+                                    stringResource(if (settings.wazeRouteFirstStop) R.string.waze_to_first_stop else R.string.waze_to_destination)
+                                } else {
+                                    null
+                                }
                             )
                             ReceiverRepository.APP_COPY -> CopyOption()
                             else -> OtherAppOption(
@@ -243,6 +255,7 @@ private fun ChooserOption(
     isPreferred: Boolean,
     onClick: () -> Unit,
     tintIcon: Boolean = true, // Not for app icons, which have their own colors
+    subtitle: String? = null,
 ) {
     Button(
         onClick = onClick,
@@ -265,8 +278,15 @@ private fun ChooserOption(
                 tint = if (tintIcon) LocalContentColor.current else Color.Unspecified,
             )
             Spacer(modifier = Modifier.width(20.dp))
-            // An app's name may be long
-            Text(text = label, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                // An app's name may be long
+                Text(text = label, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // It may show up later (see hasStopsBeforeDestination): it fits in the button's fixed
+                // height, so nothing but the label moves, and it fades in
+                AnimatedVisibility(visible = subtitle != null, enter = fadeIn() + expandVertically()) {
+                    Text(text = subtitle.orEmpty(), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
