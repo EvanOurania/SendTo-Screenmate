@@ -36,8 +36,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -187,28 +189,39 @@ fun HistoryScreen(navigationPadding: PaddingValues) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(historyItems) { item ->
-                    HistoryItemCard(item) {
-                        val isGoogleMaps = MapsUtils.isGoogleMapsLink(item.url)
+                items(historyItems, key = { "${it.url}|${it.timestamp}" }) { item ->
+                    // Swiping an entry to the right deletes it
+                    val dismissState = rememberSwipeToDismissBoxState()
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        // The entries below move up smoothly when one is deleted
+                        modifier = Modifier.animateItem(),
+                        enableDismissFromEndToStart = false,
+                        onDismiss = { scope.launch { repository.removeHistoryItem(item) } },
+                        backgroundContent = { HistoryDeleteBackground() }
+                    ) {
+                        HistoryItemCard(item) {
+                            val isGoogleMaps = MapsUtils.isGoogleMapsLink(item.url)
 
-                        if (item.url.startsWith("http") || item.url.startsWith("geo:") || isGoogleMaps) {
-                            val isLocation = item.url.startsWith("geo:") || isGoogleMaps
+                            if (item.url.startsWith("http") || item.url.startsWith("geo:") || isGoogleMaps) {
+                                val isLocation = item.url.startsWith("geo:") || isGoogleMaps
                             
-                            if (isLocation) {
-                                // The title is passed to detect dropped pins
-                                ChooserOverlay.open(context, item.url, item.title)
+                                if (isLocation) {
+                                    // The title is passed to detect dropped pins
+                                    ChooserOverlay.open(context, item.url, item.title)
+                                } else {
+                                    val intent = Intent(Intent.ACTION_VIEW, item.url.toUri()).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        copyText(context, item.url)
+                                    }
+                                }
                             } else {
-                                val intent = Intent(Intent.ACTION_VIEW, item.url.toUri()).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                }
-                                try {
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {
-                                    copyText(context, item.url)
-                                }
+                                copyText(context, item.url)
                             }
-                        } else {
-                            copyText(context, item.url)
                         }
                     }
                 }
@@ -233,14 +246,37 @@ private fun copyText(context: Context, text: String) {
     Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
 }
 
+/** Behind a history entry swiped to the right. */
+@Composable
+private fun HistoryDeleteBackground() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CardDefaults.shape)
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Icon(
+            Icons.Default.Delete,
+            contentDescription = stringResource(R.string.delete_history_item),
+            tint = MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
+}
+
 @Composable
 fun HistoryItemCard(item: HistoryItem, onClick: () -> Unit) {
     val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
     val dateStr = remember(item.timestamp) { sdf.format(Date(item.timestamp)) }
 
+    // Half-transparent surfaceVariant over the screen's background, but opaque: the delete background
+    // behind the card is uncovered only as the card is swiped away
+    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        .compositeOver(MaterialTheme.colorScheme.background)
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

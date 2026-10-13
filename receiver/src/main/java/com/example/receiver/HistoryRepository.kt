@@ -19,6 +19,10 @@ class HistoryRepository(val context: Context) {
     companion object {
         val HISTORY_KEY = stringPreferencesKey("history_items")
         private const val MAX_HISTORY = 100
+
+        // AUTO-FIX: ntfy sends seconds, but Date() expects milliseconds.
+        // If the timestamp is too small (less than year 2286 in seconds), it's likely seconds.
+        private fun toMillis(timestamp: Long): Long = if (timestamp in 1..9999999999L) timestamp * 1000 else timestamp
     }
 
     val historyItems: Flow<List<HistoryItem>> = context.historyDataStore.data
@@ -28,16 +32,10 @@ class HistoryRepository(val context: Context) {
             val items = mutableListOf<HistoryItem>()
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                var ts = obj.optLong("timestamp")
-                // AUTO-FIX: ntfy sends seconds, but Date() expects milliseconds.
-                // If the timestamp is too small (less than year 2286 in seconds), it's likely seconds.
-                if (ts in 1..9999999999L) {
-                    ts *= 1000
-                }
                 items.add(HistoryItem(
                     obj.optString("title"),
                     obj.optString("url"),
-                    ts
+                    toMillis(obj.optLong("timestamp"))
                 ))
             }
             items.sortedByDescending { it.timestamp }
@@ -70,6 +68,20 @@ class HistoryRepository(val context: Context) {
                 newList.put(jsonArray.get(i))
             }
             
+            preferences[HISTORY_KEY] = newList.toString()
+        }
+    }
+
+    suspend fun removeHistoryItem(item: HistoryItem) {
+        context.historyDataStore.edit { preferences ->
+            val jsonArray = JSONArray(preferences[HISTORY_KEY] ?: "[]")
+            val newList = JSONArray()
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                // The same link at the same time is never added twice
+                val isItem = obj.optString("url") == item.url && toMillis(obj.optLong("timestamp")) == item.timestamp
+                if (!isItem) newList.put(obj)
+            }
             preferences[HISTORY_KEY] = newList.toString()
         }
     }
