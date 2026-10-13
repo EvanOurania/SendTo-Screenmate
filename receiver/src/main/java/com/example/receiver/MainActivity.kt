@@ -329,6 +329,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedChooserMapsApps by repository.chooserMapsApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
     val savedChooserGeoApps by repository.chooserGeoApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
     val shareApps by repository.shareApps.collectAsState(initial = emptySet())
+    val savedWazeRouteFirstStop by repository.wazeRouteFirstStop.collectAsState(initial = ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP)
     
     var textFieldsLoaded by remember { mutableStateOf(false) }
 
@@ -354,6 +355,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     var autoOpenGeoApp by remember { mutableStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_APP) }
     var chooserMapsApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
     var chooserGeoApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
+    var wazeRouteFirstStop by remember { mutableStateOf(ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP) }
     // The apps besides Google Maps and Waze that can open each kind of location
     val otherMapsApps by produceState(emptyList<OtherApp>()) {
         value = NavigatorLauncher.findOtherApps(context, NavigatorLauncher.GOOGLE_MAPS_SAMPLE_LINKS)
@@ -383,6 +385,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     LaunchedEffect(savedAutoOpenGeoApp) { autoOpenGeoApp = savedAutoOpenGeoApp }
     LaunchedEffect(savedChooserMapsApps) { chooserMapsApps = savedChooserMapsApps }
     LaunchedEffect(savedChooserGeoApps) { chooserGeoApps = savedChooserGeoApps }
+    LaunchedEffect(savedWazeRouteFirstStop) { wazeRouteFirstStop = savedWazeRouteFirstStop }
     LaunchedEffect(savedAutoOpenDelay) { autoOpenDelay = savedAutoOpenDelay }
 
     var showQr by remember { mutableStateOf(false) }
@@ -747,6 +750,23 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
 
                                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
+                                // Routes come only as Google Maps links. Google Maps and the other apps get the whole route.
+                                Text(stringResource(R.string.waze_route_label), style = MaterialTheme.typography.titleSmall)
+                                Column {
+                                    for (firstStop in listOf(false, true)) {
+                                        RadioRow(
+                                            label = stringResource(if (firstStop) R.string.waze_route_first_stop else R.string.waze_route_destination),
+                                            selected = wazeRouteFirstStop == firstStop,
+                                            onClick = {
+                                                wazeRouteFirstStop = firstStop
+                                                scope.launch { repository.saveWazeRouteFirstStop(firstStop) }
+                                            }
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
                                 Text(stringResource(R.string.auto_open_geo_label), style = MaterialTheme.typography.titleSmall)
                                 ChooserAppsSelector(
                                     shownApps = chooserGeoApps,
@@ -1020,6 +1040,17 @@ fun ChooserAppRow(
                 Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove_app))
             }
         }
+    }
+}
+
+@Composable
+fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

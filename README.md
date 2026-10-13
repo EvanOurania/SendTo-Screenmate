@@ -63,6 +63,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 | Setting | Default | What it does |
 |---|---|---|
 | Navigation apps (Google Maps links / addresses and coordinates) | Google Maps, Waze and Copy shown, Waze opens | The installed map apps the chooser shows (e.g. GeoShare, Komoot) and whether it shows Copy, and the one that opens by itself (or copies the link), or ask every time. *Add App* adds apps that only get locations through *Share* (e.g. ScreenMate Dash): the link is shared with them as Google Maps shares a place |
+| Routes with several stops (Waze) | Final destination | Where Waze goes: the final destination or the first stop, since it can't take several. Google Maps and the other apps get the whole route |
 | Delay | 5 seconds | Countdown before opening. With 0 the app opens immediately, without the chooser (this keeps split-screen layouts intact) |
 | Auto-copy to clipboard | On | Copies every received link or text |
 | Accept only encrypted messages | Off | Ignores links sent with encryption turned off in the Sender |

@@ -32,6 +32,8 @@ class ReceiverRepository(val context: Context) {
         val CHOOSER_GEO_APPS_KEY = stringSetPreferencesKey("chooser_geo_apps")
         // Apps that only take shares, added by the user to both lists of apps (e.g. ScreenMate Dash)
         val SHARE_APPS_KEY = stringSetPreferencesKey("share_apps")
+        // For a route with several stops, Waze goes to the first stop instead of the destination
+        val WAZE_ROUTE_FIRST_STOP_KEY = booleanPreferencesKey("waze_route_first_stop")
         val AUTO_OPEN_DELAY_KEY = intPreferencesKey("auto_open_delay")
         
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
@@ -52,6 +54,7 @@ class ReceiverRepository(val context: Context) {
         // Defaults used until the user changes a setting (e.g. on first launch)
         const val DEFAULT_AUTO_OPEN_APP = APP_WAZE
         val DEFAULT_CHOOSER_APPS = setOf(APP_MAPS, APP_WAZE, APP_COPY)
+        const val DEFAULT_WAZE_ROUTE_FIRST_STOP = false
         const val DEFAULT_AUTO_OPEN_DELAY = 5 // seconds
         const val DEFAULT_COPY_TO_CLIPBOARD = true
         const val DEFAULT_ONLY_ENCRYPTED = false
@@ -144,6 +147,11 @@ class ReceiverRepository(val context: Context) {
     val shareApps: Flow<Set<String>> = context.dataStore.data
         .map { preferences ->
             preferences[SHARE_APPS_KEY] ?: emptySet()
+        }
+
+    val wazeRouteFirstStop: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[WAZE_ROUTE_FIRST_STOP_KEY] ?: DEFAULT_WAZE_ROUTE_FIRST_STOP
         }
 
     val autoOpenDelay: Flow<Int> = context.dataStore.data
@@ -246,6 +254,12 @@ class ReceiverRepository(val context: Context) {
             for (key in listOf(AUTO_OPEN_MAPS_APP_KEY, AUTO_OPEN_GEO_APP_KEY)) {
                 if (preferences[key] == packageName) preferences[key] = APP_NONE
             }
+        }
+    }
+
+    suspend fun saveWazeRouteFirstStop(firstStop: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[WAZE_ROUTE_FIRST_STOP_KEY] = firstStop
         }
     }
 

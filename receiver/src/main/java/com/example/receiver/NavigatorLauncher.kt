@@ -62,7 +62,8 @@ class NavigatorLauncher(
     }
 
     suspend fun openInWaze() {
-        openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title), WAZE_PACKAGE)
+        val firstStop = ReceiverRepository(context).wazeRouteFirstStop.first()
+        openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title, firstStop), WAZE_PACKAGE)
     }
 
     /**

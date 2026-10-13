@@ -29,6 +29,8 @@ object MapsUtils {
     private const val DIRECTIONS_PATH = "/maps/dir/"
     // maps/dir/?api=1&destination=... and the older maps?saddr=...&daddr=...
     private val DESTINATION_PARAM = Regex("[?&](?:destination|daddr)=([^&#]+)")
+    // The intermediate stops of maps/dir/?api=1 links, separated by "|"
+    private val WAYPOINTS_PARAM = Regex("[?&]waypoints=([^&#]+)")
     private val COORDS_ONLY = Regex("^([-+]?\\d+(?:\\.\\d+)?)\\s*,\\s*([-+]?\\d+(?:\\.\\d+)?)$")
     
     // --- Metadata & Misc ---
@@ -77,21 +79,25 @@ object MapsUtils {
      * Like [getWazeUri], for a link and its [fullUrl] (see [expandShortLink]): the full link gives Waze
      * the exact destination when it contains coordinates or a route, otherwise the original link is used.
      */
-    fun getWazeUri(url: String, fullUrl: String, title: String): String {
+    fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false): String {
         val isUsable = fullUrl != url &&
-            (extractDirectionsDestination(fullUrl) != null || extractCoordinates(fullUrl) != null)
-        return getWazeUri(if (isUsable) fullUrl else url, title)
+            (extractRouteStop(fullUrl) != null || extractCoordinates(fullUrl) != null)
+        return getWazeUri(if (isUsable) fullUrl else url, title, firstStop)
     }
 
     /**
-     * The destination of a Google Maps directions link: its coordinates ("lat,lon") when they can
+     * The destination of a Google Maps directions link or, with [firstStop], its first stop after the
+     * start (the destination when there's none in between): its coordinates ("lat,lon") when they can
      * be identified with certainty, otherwise its name/address. Null if [url] isn't a directions link.
      */
-    fun extractDirectionsDestination(url: String): String? {
+    fun extractRouteStop(url: String, firstStop: Boolean = false): String? {
         DESTINATION_PARAM.find(url)?.let { match ->
-            // Old multi-stop links look like daddr=Stop+to:Destination
-            val destination = decode(match.groupValues[1]).substringAfterLast("to:").trim()
-            return coordinatesOnly(destination) ?: destination.ifEmpty { null }
+            // maps/dir/?api=1 links list the stops in between in waypoints=A|B,
+            // the old ones in daddr=A+to:B+to:Destination
+            val destinations = decode(match.groupValues[1]).split("to:").map { it.trim() }
+            val waypoint = WAYPOINTS_PARAM.find(url)?.let { decode(it.groupValues[1]).substringBefore('|').trim() }
+            val stop = if (firstStop) waypoint?.ifEmpty { null } ?: destinations.first() else destinations.last()
+            return coordinatesOnly(stop) ?: stop.ifEmpty { null }
         }
 
         val dirIndex = url.indexOf(DIRECTIONS_PATH)
@@ -104,19 +110,23 @@ object MapsUtils {
             .split('/')
             .takeWhile { !it.startsWith("@") && !it.startsWith("data=") }
             .map { decode(it).trim() }
-        val destination = stops.lastOrNull { it.isNotEmpty() } ?: return null
-        coordinatesOnly(destination)?.let { return it }
+        // An empty start is the user's location
+        val namedStops = stops.filter { it.isNotEmpty() }
+        if (namedStops.isEmpty()) return null
+        val firstStopIndex = if (stops.first().isNotEmpty()) 1 else 0
+        val index = if (firstStop) minOf(firstStopIndex, namedStops.lastIndex) else namedStops.lastIndex
+        val stop = namedStops[index]
+        coordinatesOnly(stop)?.let { return it }
 
         // The route details list one coordinate pair per named stop, in route order. Only when
-        // every named stop has its pair is the last pair surely the destination's.
+        // every named stop has its pair is the pair at the stop's position surely its own.
         val routeDetails = decode(url.substringAfter("/data=", ""))
         val lons = GOOGLE_WAYPOINT_LON.findAll(routeDetails).toList()
         val lats = GOOGLE_WAYPOINT_LAT.findAll(routeDetails).toList()
-        val namedStops = stops.count { it.isNotEmpty() }
-        if (lons.isNotEmpty() && lons.size == lats.size && lons.size == namedStops) {
-            return "${lats.last().groupValues[1]},${lons.last().groupValues[1]}"
+        if (lons.isNotEmpty() && lons.size == lats.size && lons.size == namedStops.size) {
+            return "${lats[index].groupValues[1]},${lons[index].groupValues[1]}"
         }
-        return destination
+        return stop
     }
 
     /** "lat,lon" if [text] consists of coordinates only (spaces removed), otherwise null. */
@@ -218,16 +228,17 @@ object MapsUtils {
     }
 
     /**
-     * Formats a Waze-specific URI, including place name as a label if available.
+     * Formats a Waze-specific URI, including place name as a label if available. For a route, Waze
+     * can't take several stops: it navigates to the destination or, with [firstStop], to the first stop.
      */
-    fun getWazeUri(url: String, title: String): String {
-        // Routes: navigate to the destination only. The map center (@...) lies somewhere along the
-        // route and the shared title may name another stop, so neither of them is used here.
-        extractDirectionsDestination(url)?.let { destination ->
-            return if (COORDS_ONLY.matches(destination)) {
-                "waze://?ll=$destination&navigate=yes"
+    fun getWazeUri(url: String, title: String, firstStop: Boolean = false): String {
+        // Routes: one stop only. The map center (@...) lies somewhere along the route and the shared
+        // title may name another stop, so neither of them is used here.
+        extractRouteStop(url, firstStop)?.let { stop ->
+            return if (COORDS_ONLY.matches(stop)) {
+                "waze://?ll=$stop&navigate=yes"
             } else {
-                "waze://?q=${URLEncoder.encode(destination, StandardCharsets.UTF_8.toString())}&navigate=yes"
+                "waze://?q=${URLEncoder.encode(stop, StandardCharsets.UTF_8.toString())}&navigate=yes"
             }
         }
 

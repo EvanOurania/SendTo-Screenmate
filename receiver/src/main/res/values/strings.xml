@@ -63,6 +63,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
 
     <string name="section_auto_open">Navigation Apps and Auto-Open</string>
     <string name="auto_open_maps_label">For Google Maps links:</string>
+    <string name="waze_route_label">Routes with several stops, Waze goes to:</string>
+    <string name="waze_route_destination">The final destination</string>
+    <string name="waze_route_first_stop">The first stop</string>
     <string name="auto_open_geo_label">For generic addresses/coords:</string>
     <string name="auto_open_delay_label">Delay: %1$d seconds (0 = instant)</string>
     <string name="auto_opening_msg">Auto-opening in %1$d seconds…</string>

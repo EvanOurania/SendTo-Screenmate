@@ -54,6 +54,47 @@ class MapsUtilsTest {
             "!1m5!1m1!1s0x311d5b87b96c8fe9:0xe3809f382f1c3e37!2m2!1d100.786181!2d13.6522024" +
             "!3e0?authuser=0&coh=198943&entry=tts"
         assertEquals("waze://?ll=13.6522024,100.786181&navigate=yes", MapsUtils.getWazeUri(url, "Centro"))
+        // The first stop after the start (Centro) is the second one, with the second coordinate pair
+        assertEquals("waze://?ll=13.7204914,100.7930087&navigate=yes", MapsUtils.getWazeUri(url, "Centro", firstStop = true))
+    }
+
+    @Test
+    fun testWazeUriForFirstStop() {
+        // From the user's location (empty start), the only stop is also the first one
+        assertEquals(
+            "waze://?ll=41.8902102,12.4922309&navigate=yes",
+            MapsUtils.getWazeUri(
+                "https://www.google.com/maps/dir//Colosseo,+Roma/@41.89,12.49,15z/data=!4m8!4m7!1m0" +
+                    "!1m5!1m1!1s0x132f61b6532013ad:0x28f1c82e908503c4!2m2!1d12.4922309!2d41.8902102",
+                "",
+                firstStop = true
+            )
+        )
+        assertEquals(
+            "waze://?q=Firenze&navigate=yes",
+            MapsUtils.getWazeUri("https://www.google.com/maps/dir/Roma/Firenze/Milano/@43.5,10.9,7z", "", firstStop = true)
+        )
+        assertEquals(
+            "waze://?q=Firenze&navigate=yes",
+            MapsUtils.getWazeUri(
+                "https://www.google.com/maps/dir/?api=1&origin=Roma&destination=Milano&waypoints=Firenze%7CBologna",
+                "",
+                firstStop = true
+            )
+        )
+        // Without stops in between, the first stop is the destination
+        assertEquals(
+            "waze://?q=Milano&navigate=yes",
+            MapsUtils.getWazeUri("https://www.google.com/maps/dir/?api=1&origin=Roma&destination=Milano", "", firstStop = true)
+        )
+        assertEquals(
+            "waze://?q=Firenze&navigate=yes",
+            MapsUtils.getWazeUri("https://maps.google.com/maps?saddr=Roma&daddr=Firenze+to:Milano", "", firstStop = true)
+        )
+        assertEquals(
+            "waze://?q=Milano&navigate=yes",
+            MapsUtils.getWazeUri("https://maps.google.com/maps?saddr=Roma&daddr=Firenze+to:Milano", "")
+        )
     }
 
     @Test
