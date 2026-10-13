@@ -59,6 +59,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="btn_clear_history">Cancella Cronologia</string>
     <string name="no_history">Nessun elemento in cronologia</string>
     <string name="delete_history_item">Elimina</string>
+    <string name="history_item_deleted">Voce eliminata</string>
+    <string name="undo">Annulla</string>
     <string name="clear_history_confirm_title">Cancellare la Cronologia?</string>
     <string name="clear_history_confirm_msg">Sei sicuro di voler eliminare tutti gli elementi dalla cronologia? L\'azione non è reversibile.</string>
 

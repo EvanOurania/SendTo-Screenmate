@@ -90,8 +90,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen() {
     var currentTab by remember { mutableIntStateOf(0) }
-    
+    // Here, so that the messages show right above the navigation bar
+    val snackbarHostState = remember { SnackbarHostState() }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -111,7 +114,7 @@ fun MainScreen() {
     ) { padding ->
         // We don't apply padding here to allow the list to scroll "under" the bar
         if (currentTab == 0) {
-            HistoryScreen(padding)
+            HistoryScreen(padding, snackbarHostState)
         } else {
             ReceiverScreen(padding)
         }
@@ -120,11 +123,28 @@ fun MainScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(navigationPadding: PaddingValues) {
+fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarHostState) {
     val context = LocalContext.current
     val repository = remember { HistoryRepository(context) }
     val historyItems by repository.historyItems.collectAsState(initial = emptyList())
+    val deletedMessage = stringResource(R.string.history_item_deleted)
+    val undoLabel = stringResource(R.string.undo)
     val scope = rememberCoroutineScope()
+
+    fun deleteWithUndo(item: HistoryItem) {
+        scope.launch {
+            repository.removeHistoryItem(item)
+            // Undo is offered for the last deletion only
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = deletedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) repository.restoreHistoryItem(item)
+        }
+    }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -190,14 +210,20 @@ fun HistoryScreen(navigationPadding: PaddingValues) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(historyItems, key = { "${it.url}|${it.timestamp}" }) { item ->
-                    // Swiping an entry to the right deletes it
-                    val dismissState = rememberSwipeToDismissBoxState()
+                    // Swiping an entry to the right deletes it. SwipeToDismissBox deletes an entry it shows
+                    // swiped away, so its state is only remembered, not saved: the list would give an entry
+                    // put back with Undo its saved state, and delete it again
+                    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+                    val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
+                    // The same callback for the entry every time: SwipeToDismissBox calls it again whenever
+                    // it changes while the entry is swiped away
+                    val onDismiss: (SwipeToDismissBoxValue) -> Unit = remember(item) { { deleteWithUndo(item) } }
                     SwipeToDismissBox(
                         state = dismissState,
                         // The entries below move up smoothly when one is deleted
                         modifier = Modifier.animateItem(),
                         enableDismissFromEndToStart = false,
-                        onDismiss = { scope.launch { repository.removeHistoryItem(item) } },
+                        onDismiss = onDismiss,
                         backgroundContent = { HistoryDeleteBackground() }
                     ) {
                         HistoryItemCard(item) {

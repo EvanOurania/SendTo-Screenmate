@@ -86,6 +86,32 @@ class HistoryRepository(val context: Context) {
         }
     }
 
+    /** Puts back an entry deleted by mistake, in its place by time (the newest entries come first). */
+    suspend fun restoreHistoryItem(item: HistoryItem) {
+        context.historyDataStore.edit { preferences ->
+            val jsonArray = JSONArray(preferences[HISTORY_KEY] ?: "[]")
+            val restored = JSONObject().apply {
+                put("title", item.title)
+                put("url", item.url)
+                put("timestamp", item.timestamp)
+            }
+            val newList = JSONArray()
+            var isPlaced = false
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val timestamp = toMillis(obj.optLong("timestamp"))
+                if (obj.optString("url") == item.url && timestamp == item.timestamp) return@edit // Still there
+                if (!isPlaced && timestamp < item.timestamp) {
+                    newList.put(restored)
+                    isPlaced = true
+                }
+                newList.put(obj)
+            }
+            if (!isPlaced) newList.put(restored)
+            preferences[HISTORY_KEY] = newList.toString()
+        }
+    }
+
     suspend fun clearHistory() {
         context.historyDataStore.edit { preferences ->
             preferences[HISTORY_KEY] = "[]"

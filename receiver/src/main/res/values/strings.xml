@@ -59,6 +59,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="btn_clear_history">Clear History</string>
     <string name="no_history">No items in history yet</string>
     <string name="delete_history_item">Delete</string>
+    <string name="history_item_deleted">Entry deleted</string>
+    <string name="undo">Undo</string>
     <string name="clear_history_confirm_title">Clear History?</string>
     <string name="clear_history_confirm_msg">Are you sure you want to delete all items from your history? This action cannot be undone.</string>
 
