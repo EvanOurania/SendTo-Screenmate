@@ -40,7 +40,8 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 - **Opens places and routes by itself** in Waze, Google Maps or another map app, after a short countdown you can cancel. Web links open in the browser.
 - **Routes:** Waze navigates to the route's destination.
 - **Nothing gets lost:** links sent while the screen was off arrive as soon as it's back online. Only the latest one opens by itself, and only if it's less than 30 minutes old; the others go to the history.
-- **History** of everything received, with place names, to reopen it with a tap. Swipe an entry to the right to delete it (*Undo* puts it back).
+- **History** of everything received, with place names, to reopen it with a tap. Swipe an entry to the right to delete it (*Undo* puts it back), to the left to add it to the favorites.
+- **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. On wide screens the favorites and the history are side by side.
 - **Notification** with *Restart* and *Reopen last link* buttons.
 - **Auto-copy** of what arrives to the clipboard.
 - **Always listening:** reconnects by itself when the network comes back or changes (Wi-Fi ↔ mobile data), and starts when the device boots or the app is updated.
@@ -69,6 +70,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 | Auto-copy to clipboard | On | Copies every received link or text |
 | Accept only encrypted messages | Off | Ignores links sent with encryption turned off in the Sender |
 | Notification buttons | Restart, Reopen | *Stop* can be added too |
+| Tapping the notification opens | History | The history or the favorites |
 
 ---
 

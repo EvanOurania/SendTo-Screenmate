@@ -32,14 +32,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.receiver.ui.theme.ReceiverTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,6 +72,11 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Set by the listener's notification: the app opens on the history or the favorites, as set. */
+        const val EXTRA_FROM_NOTIFICATION = "from_notification"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -80,43 +87,86 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    MainScreen()
+                    MainScreen(openedFromNotification = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false))
                 }
             }
         }
     }
 }
 
+private const val TAB_HISTORY = 0
+private const val TAB_FAVORITES = 1
+private const val TAB_SETTINGS = 2
+
+// Wide enough for the history and the favorites side by side
+private val SPLIT_MIN_WIDTH = 600.dp
+
+/** [openedFromNotification]: shows the history or the favorites, as set for the notification. */
 @Composable
-fun MainScreen() {
-    var currentTab by remember { mutableIntStateOf(0) }
+fun MainScreen(openedFromNotification: Boolean) {
+    val context = LocalContext.current
+    var currentTab by rememberSaveable { mutableIntStateOf(TAB_HISTORY) }
+    // Once only: not again when the activity is recreated (e.g. rotated) after the user changed tab
+    var isNotificationHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openedFromNotification) {
+        if (openedFromNotification && !isNotificationHandled) {
+            isNotificationHandled = true
+            val opensFavorites = ReceiverRepository(context).notificationOpensFavorites.first()
+            currentTab = if (opensFavorites) TAB_FAVORITES else TAB_HISTORY
+        }
+    }
     // Here, so that the messages show right above the navigation bar
     val snackbarHostState = remember { SnackbarHostState() }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null) },
-                    label = { Text(stringResource(R.string.section_history)) },
-                    selected = currentTab == 0,
-                    onClick = { currentTab = 0 }
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.settings_title)) },
-                    selected = currentTab == 1,
-                    onClick = { currentTab = 1 }
-                )
+    // The width actually available: LocalWindowInfo.containerSize lagged one rotation behind
+    BoxWithConstraints {
+        val isSplit = maxWidth >= SPLIT_MIN_WIDTH
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                NavigationBar {
+                    if (isSplit) {
+                        NavigationBarItem(
+                            icon = { Icon(Icons.Default.Star, contentDescription = null) },
+                            label = { Text(stringResource(R.string.section_history_and_favorites)) },
+                            selected = currentTab != TAB_SETTINGS,
+                            onClick = { if (currentTab == TAB_SETTINGS) currentTab = TAB_HISTORY }
+                        )
+                    } else {
+                        NavigationBarItem(
+                            icon = { Icon(Icons.Default.Star, contentDescription = null) },
+                            label = { Text(stringResource(R.string.section_favorites)) },
+                            selected = currentTab == TAB_FAVORITES,
+                            onClick = { currentTab = TAB_FAVORITES }
+                        )
+                        NavigationBarItem(
+                            icon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null) },
+                            label = { Text(stringResource(R.string.section_history)) },
+                            selected = currentTab == TAB_HISTORY,
+                            onClick = { currentTab = TAB_HISTORY }
+                        )
+                    }
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                        // Short, so that it fits on one line, as the others
+                        label = { Text(stringResource(R.string.section_settings)) },
+                        selected = currentTab == TAB_SETTINGS,
+                        onClick = { currentTab = TAB_SETTINGS }
+                    )
+                }
             }
-        }
-    ) { padding ->
-        // We don't apply padding here to allow the list to scroll "under" the bar
-        if (currentTab == 0) {
-            HistoryScreen(padding, snackbarHostState)
-        } else {
-            ReceiverScreen(padding)
+        ) { padding ->
+            // We don't apply padding here to allow the list to scroll "under" the bar
+            when {
+                currentTab == TAB_SETTINGS -> ReceiverScreen(padding)
+                isSplit -> Row(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.weight(1f)) { FavoritesScreen(padding, snackbarHostState) }
+                    VerticalDivider()
+                    Box(modifier = Modifier.weight(1f)) { HistoryScreen(padding, snackbarHostState) }
+                }
+                currentTab == TAB_HISTORY -> HistoryScreen(padding, snackbarHostState)
+                else -> FavoritesScreen(padding, snackbarHostState)
+            }
         }
     }
 }
@@ -126,10 +176,20 @@ fun MainScreen() {
 fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarHostState) {
     val context = LocalContext.current
     val repository = remember { HistoryRepository(context) }
-    val historyItems by repository.historyItems.collectAsState(initial = emptyList())
+    // Null until loaded, so that "no history" doesn't flash at startup
+    val loadedHistoryItems by repository.historyItems.collectAsState(initial = null)
+    val historyItems = loadedHistoryItems.orEmpty()
     val deletedMessage = stringResource(R.string.history_item_deleted)
     val undoLabel = stringResource(R.string.undo)
+    val addedToFavoritesMessage = stringResource(R.string.added_to_favorites)
+    val alreadyInFavoritesMessage = stringResource(R.string.already_in_favorites)
+    val favoritesRepository = remember { FavoritesRepository(context) }
+    val favorites by favoritesRepository.favorites.collectAsState(initial = emptyList())
+    val favoriteUrls = remember(favorites) { favorites.map { it.url }.toSet() }
     val scope = rememberCoroutineScope()
+
+    // The entry put back with Undo, which opens instead of just appearing
+    var restoredKey by remember { mutableStateOf<String?>(null) }
 
     fun deleteWithUndo(item: HistoryItem) {
         scope.launch {
@@ -141,7 +201,18 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short
             )
-            if (result == SnackbarResult.ActionPerformed) repository.restoreHistoryItem(item)
+            if (result == SnackbarResult.ActionPerformed) {
+                restoredKey = item.listKey
+                repository.restoreHistoryItem(item)
+            }
+        }
+    }
+
+    fun addToFavorites(item: HistoryItem) {
+        scope.launch {
+            val isAdded = favoritesRepository.add(item.title, item.url)
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(if (isAdded) addedToFavoritesMessage else alreadyInFavoritesMessage)
         }
     }
 
@@ -187,7 +258,9 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
             )
         }
     ) { scaffoldPadding ->
-        if (historyItems.isEmpty()) {
+        if (loadedHistoryItems == null) {
+            // Loading
+        } else if (historyItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -207,47 +280,19 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
                     start = 16.dp,
                     end = 16.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(historyItems, key = { "${it.url}|${it.timestamp}" }) { item ->
-                    // Swiping an entry to the right deletes it. SwipeToDismissBox deletes an entry it shows
-                    // swiped away, so its state is only remembered, not saved: the list would give an entry
-                    // put back with Undo its saved state, and delete it again
-                    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
-                    val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
-                    // The same callback for the entry every time: SwipeToDismissBox calls it again whenever
-                    // it changes while the entry is swiped away
-                    val onDismiss: (SwipeToDismissBoxValue) -> Unit = remember(item) { { deleteWithUndo(item) } }
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        // The entries below move up smoothly when one is deleted
-                        modifier = Modifier.animateItem(),
-                        enableDismissFromEndToStart = false,
-                        onDismiss = onDismiss,
-                        backgroundContent = { HistoryDeleteBackground() }
+                items(historyItems, key = { it.listKey }) { item ->
+                    // Swiped to the right it's deleted, to the left it's added to the favorites
+                    SwipeableCard(
+                        onDelete = { deleteWithUndo(item) },
+                        // The entries below move smoothly. No fading in: an entry put back opens instead
+                        modifier = Modifier.animateItem(fadeInSpec = null),
+                        onSwipeLeft = { addToFavorites(item) },
+                        isRestored = item.listKey == restoredKey
                     ) {
-                        HistoryItemCard(item) {
-                            val isGoogleMaps = MapsUtils.isGoogleMapsLink(item.url)
-
-                            if (item.url.startsWith("http") || item.url.startsWith("geo:") || isGoogleMaps) {
-                                val isLocation = item.url.startsWith("geo:") || isGoogleMaps
-                            
-                                if (isLocation) {
-                                    // The title is passed to detect dropped pins
-                                    ChooserOverlay.open(context, item.url, item.title)
-                                } else {
-                                    val intent = Intent(Intent.ACTION_VIEW, item.url.toUri()).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                    }
-                                    try {
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        copyText(context, item.url)
-                                    }
-                                }
-                            } else {
-                                copyText(context, item.url)
-                            }
+                        HistoryItemCard(item, isFavorite = item.url in favoriteUrls) {
+                            openSavedLink(context, item.url, item.title)
                         }
                     }
                 }
@@ -265,44 +310,17 @@ private fun startListenerService(context: Context) {
     }
 }
 
-private fun copyText(context: Context, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("received text", text)
-    clipboard.setPrimaryClip(clip)
-    Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
-}
-
-/** Behind a history entry swiped to the right. */
-@Composable
-private fun HistoryDeleteBackground() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(CardDefaults.shape)
-            .background(MaterialTheme.colorScheme.errorContainer)
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Icon(
-            Icons.Default.Delete,
-            contentDescription = stringResource(R.string.delete_history_item),
-            tint = MaterialTheme.colorScheme.onErrorContainer
-        )
-    }
-}
+// A history entry is a link received at a time: the same link may come more than once
+private val HistoryItem.listKey get() = "$url|$timestamp"
 
 @Composable
-fun HistoryItemCard(item: HistoryItem, onClick: () -> Unit) {
+fun HistoryItemCard(item: HistoryItem, isFavorite: Boolean, onClick: () -> Unit) {
     val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
     val dateStr = remember(item.timestamp) { sdf.format(Date(item.timestamp)) }
 
-    // Half-transparent surfaceVariant over the screen's background, but opaque: the delete background
-    // behind the card is uncovered only as the card is swiped away
-    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        .compositeOver(MaterialTheme.colorScheme.background)
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = containerColor)
+        colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -312,6 +330,14 @@ fun HistoryItemCard(item: HistoryItem, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                if (isFavorite) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = stringResource(R.string.in_favorites),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                    )
+                }
                 Text(
                     text = dateStr,
                     style = MaterialTheme.typography.labelSmall,
@@ -386,6 +412,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedShowRestart by repository.showRestartButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_RESTART_BUTTON)
     val savedShowStop by repository.showStopButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON)
     val savedShowReopen by repository.showReopenButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON)
+    val savedNotificationOpensFavorites by repository.notificationOpensFavorites.collectAsState(initial = ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES)
     val savedAutoOpenMapsApp by repository.autoOpenMapsApp.collectAsState(initial = ReceiverRepository.DEFAULT_AUTO_OPEN_APP)
     val savedAutoOpenGeoApp by repository.autoOpenGeoApp.collectAsState(initial = ReceiverRepository.DEFAULT_AUTO_OPEN_APP)
     val savedChooserMapsApps by repository.chooserMapsApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
@@ -414,6 +441,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     var showRestartButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_RESTART_BUTTON) }
     var showStopButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON) }
     var showReopenButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON) }
+    var notificationOpensFavorites by remember { mutableStateOf(ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES) }
     var autoOpenMapsApp by remember { mutableStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_APP) }
     var autoOpenGeoApp by remember { mutableStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_APP) }
     var chooserMapsApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
@@ -445,6 +473,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     LaunchedEffect(savedShowRestart) { showRestartButton = savedShowRestart }
     LaunchedEffect(savedShowStop) { showStopButton = savedShowStop }
     LaunchedEffect(savedShowReopen) { showReopenButton = savedShowReopen }
+    LaunchedEffect(savedNotificationOpensFavorites) { notificationOpensFavorites = savedNotificationOpensFavorites }
     LaunchedEffect(savedAutoOpenMapsApp) { autoOpenMapsApp = savedAutoOpenMapsApp }
     LaunchedEffect(savedAutoOpenGeoApp) { autoOpenGeoApp = savedAutoOpenGeoApp }
     LaunchedEffect(savedChooserMapsApps) { chooserMapsApps = savedChooserMapsApps }
@@ -960,6 +989,22 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                             scope.launch { repository.saveShowReopenButton(it) }
                                         }
                                     )
+                                }
+
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                                Text(stringResource(R.string.notification_opens_label), style = MaterialTheme.typography.bodyLarge)
+                                Column {
+                                    for (opensFavorites in listOf(false, true)) {
+                                        RadioRow(
+                                            label = stringResource(if (opensFavorites) R.string.section_favorites else R.string.section_history),
+                                            selected = notificationOpensFavorites == opensFavorites,
+                                            onClick = {
+                                                notificationOpensFavorites = opensFavorites
+                                                scope.launch { repository.saveNotificationOpensFavorites(opensFavorites) }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

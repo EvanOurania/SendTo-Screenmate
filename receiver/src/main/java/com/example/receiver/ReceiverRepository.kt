@@ -41,6 +41,8 @@ class ReceiverRepository(val context: Context) {
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
         val SHOW_STOP_BUTTON_KEY = booleanPreferencesKey("show_stop_button")
         val SHOW_REOPEN_BUTTON_KEY = booleanPreferencesKey("show_reopen_button")
+        // Tapping the notification opens the favorites instead of the history
+        val NOTIFICATION_OPENS_FAVORITES_KEY = booleanPreferencesKey("notification_opens_favorites")
         
         const val DEFAULT_NTFY_SERVER = "https://ntfy.sh"
         const val APP_NONE = "none"
@@ -64,6 +66,7 @@ class ReceiverRepository(val context: Context) {
         const val DEFAULT_SHOW_RESTART_BUTTON = true
         const val DEFAULT_SHOW_STOP_BUTTON = false
         const val DEFAULT_SHOW_REOPEN_BUTTON = true
+        const val DEFAULT_NOTIFICATION_OPENS_FAVORITES = false
 
         private val TOPIC_REGEX = Regex("^[-_A-Za-z0-9]{1,64}$")
 
@@ -160,6 +163,11 @@ class ReceiverRepository(val context: Context) {
     val wazeStartNavigation: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
             preferences[WAZE_START_NAVIGATION_KEY] ?: DEFAULT_WAZE_START_NAVIGATION
+        }
+
+    val notificationOpensFavorites: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[NOTIFICATION_OPENS_FAVORITES_KEY] ?: DEFAULT_NOTIFICATION_OPENS_FAVORITES
         }
 
     val autoOpenDelay: Flow<Int> = context.dataStore.data
@@ -274,6 +282,12 @@ class ReceiverRepository(val context: Context) {
     suspend fun saveWazeStartNavigation(startNavigation: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[WAZE_START_NAVIGATION_KEY] = startNavigation
+        }
+    }
+
+    suspend fun saveNotificationOpensFavorites(opensFavorites: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[NOTIFICATION_OPENS_FAVORITES_KEY] = opensFavorites
         }
     }
 
