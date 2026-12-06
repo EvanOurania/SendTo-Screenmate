@@ -18,7 +18,7 @@ data class HistoryItem(val title: String, val url: String, val timestamp: Long)
 class HistoryRepository(val context: Context) {
     companion object {
         val HISTORY_KEY = stringPreferencesKey("history_items")
-        private const val MAX_HISTORY = 100
+        private const val MAX_HISTORY = 300
 
         // AUTO-FIX: ntfy sends seconds, but Date() expects milliseconds.
         // If the timestamp is too small (less than year 2286 in seconds), it's likely seconds.
