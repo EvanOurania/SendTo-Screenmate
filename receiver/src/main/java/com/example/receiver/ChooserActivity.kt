@@ -27,6 +27,30 @@ class ChooserActivity : ComponentActivity() {
             return
         }
 
+        if (intent.getBooleanExtra(HomeShortcuts.EXTRA_FROM_SHORTCUT, false)) {
+            openFromShortcut(url, title)
+        } else {
+            showChooser(url, title)
+        }
+    }
+
+    /**
+     * A shortcut on the Home screen was tapped: the app set to open by itself navigates right away,
+     * without the countdown. With "ask every time" the chooser is shown.
+     */
+    private fun openFromShortcut(url: String, title: String) {
+        lifecycleScope.launch {
+            val app = NavigatorLauncher.loadSettings(this@ChooserActivity, url).preferredApp
+            if (app == ReceiverRepository.APP_NONE) {
+                showChooser(url, title)
+            } else {
+                NavigatorLauncher(this@ChooserActivity, url, title, lifecycleScope).open(app)
+                closeInstant()
+            }
+        }
+    }
+
+    private fun showChooser(url: String, title: String) {
         if (ChooserOverlay.canShow(this)) {
             ChooserOverlay.show(this, url, title)
             closeInstant()

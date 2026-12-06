@@ -83,7 +83,10 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     renamedItem?.let { item ->
         RenameFavoriteDialog(
             item = item,
-            onRename = { title -> scope.launch { repository.rename(item.url, title) } },
+            onRename = { title ->
+                scope.launch { repository.rename(item.url, title) }
+                HomeShortcuts.updateTitle(context, item.url, title)
+            },
             onDismiss = { renamedItem = null }
         )
     }
@@ -203,7 +206,7 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                                     openSavedLink(context, item.url, item.title)
                                     scope.launch { repository.recordOpen(item.url) }
                                 },
-                                onLongClick = { renamedItem = item },
+                                onRename = { renamedItem = item },
                                 onTogglePin = { scope.launch { repository.setPinned(item.url, !item.pinned) } },
                                 dragHandle = {
                                     // Dragging it moves the favorite among the pinned ones
@@ -233,50 +236,60 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     }
 }
 
-/** [dragHandle] is shown for a pinned favorite. */
+/** [dragHandle] is shown for a pinned favorite. Long-pressing it shows [SavedLinkMenu]. */
 @Composable
 private fun FavoriteItemCard(
     item: FavoriteItem,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onRename: () -> Unit,
     onTogglePin: () -> Unit,
     dragHandle: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+    var showMenu by remember { mutableStateOf(false) }
+    Box {
+        Card(
+            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { showMenu = true }),
+            colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
         ) {
-            Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(
-                    text = item.title.ifBlank { stringResource(R.string.history_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = item.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2
-                )
-            }
-            if (item.pinned) dragHandle()
-            IconButton(onClick = onTogglePin) {
-                Icon(
-                    painterResource(if (item.pinned) R.drawable.ic_push_pin else R.drawable.ic_push_pin_outline),
-                    contentDescription = stringResource(if (item.pinned) R.string.unpin else R.string.pin),
-                    tint = if (item.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(
+                        text = item.title.ifBlank { stringResource(R.string.history_untitled) },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2
+                    )
+                }
+                if (item.pinned) dragHandle()
+                IconButton(onClick = onTogglePin) {
+                    Icon(
+                        painterResource(if (item.pinned) R.drawable.ic_push_pin else R.drawable.ic_push_pin_outline),
+                        contentDescription = stringResource(if (item.pinned) R.string.unpin else R.string.pin),
+                        tint = if (item.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
+        SavedLinkMenu(
+            expanded = showMenu,
+            onDismiss = { showMenu = false },
+            url = item.url,
+            title = item.title,
+            onRename = onRename
+        )
     }
 }
 
-/** Long-pressing a favorite: its name, which comes from the history, can be changed. */
+/** "Rename" in a favorite's long-press menu: its name, which comes from the history, can be changed. */
 @Composable
 private fun RenameFavoriteDialog(item: FavoriteItem, onRename: (String) -> Unit, onDismiss: () -> Unit) {
     // All of the name selected, ready to be typed over

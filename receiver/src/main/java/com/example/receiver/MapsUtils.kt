@@ -153,6 +153,9 @@ object MapsUtils {
                 text.contains("goo.gl")
     }
 
+    /** A place or a route that opens in the navigators (the chooser), not in the browser. */
+    fun isLocationLink(url: String): Boolean = url.startsWith("geo:") || isGoogleMapsLink(url)
+
     /**
      * Identifies if a given string contains a valid map link.
      */

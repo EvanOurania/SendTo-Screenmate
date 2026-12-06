@@ -15,6 +15,15 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testIsLocationLink() {
+        assertTrue("geo: link", MapsUtils.isLocationLink("geo:41.8902,12.4922?q=Colosseo"))
+        assertTrue("Google Maps link", MapsUtils.isLocationLink("https://www.google.com/maps/place/Colosseo/"))
+        assertTrue("Google Maps short link", MapsUtils.isLocationLink("https://maps.app.goo.gl/abcde"))
+        assertFalse("Web link", MapsUtils.isLocationLink("https://www.example.com/page"))
+        assertFalse("Text", MapsUtils.isLocationLink("Via del Corso 1, Roma"))
+    }
+
+    @Test
     fun testIsMapLink() {
         assertTrue("Google Maps link", MapsUtils.isMapLink("https://www.google.com/maps/place/Colosseo/"))
         assertTrue("Waze link", MapsUtils.isMapLink("https://www.waze.com/ul?ll=41.89,12.49"))

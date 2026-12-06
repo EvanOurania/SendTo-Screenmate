@@ -74,6 +74,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="sort">Sort</string>
     <string name="rename_favorite">Rename Favorite</string>
     <string name="save">Save</string>
+    <string name="rename">Rename</string>
+    <string name="add_to_home_screen">Add to Home screen</string>
+    <string name="home_shortcut_unsupported">This device\'s launcher can\'t add shortcuts to the Home screen</string>
     <string name="sort_alphabetical">Alphabetical</string>
     <string name="sort_added">Date added</string>
     <string name="sort_opened">Last opened</string>

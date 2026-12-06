@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -313,45 +314,54 @@ private fun startListenerService(context: Context) {
 // A history entry is a link received at a time: the same link may come more than once
 private val HistoryItem.listKey get() = "$url|$timestamp"
 
+/** Long-pressing a place shows [SavedLinkMenu]. */
 @Composable
 fun HistoryItemCard(item: HistoryItem, isFavorite: Boolean, onClick: () -> Unit) {
     val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
     val dateStr = remember(item.timestamp) { sdf.format(Date(item.timestamp)) }
+    var showMenu by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = item.title.ifBlank { stringResource(R.string.history_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isFavorite) {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = stringResource(R.string.in_favorites),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 4.dp).size(16.dp)
+    Box {
+        Card(
+            modifier = Modifier.fillMaxWidth().combinedClickable(
+                onClick = onClick,
+                // The menu has nothing for web links and text
+                onLongClick = if (MapsUtils.isLocationLink(item.url)) ({ showMenu = true }) else null
+            ),
+            colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = item.title.ifBlank { stringResource(R.string.history_untitled) },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isFavorite) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = stringResource(R.string.in_favorites),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 4.dp).size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = dateStr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = dateStr,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = item.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = item.url,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 2
-            )
         }
+        SavedLinkMenu(expanded = showMenu, onDismiss = { showMenu = false }, url = item.url, title = item.title)
     }
 }
 

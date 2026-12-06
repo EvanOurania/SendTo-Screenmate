@@ -21,12 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -51,6 +56,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -69,7 +75,7 @@ import kotlin.math.roundToInt
  */
 fun openSavedLink(context: Context, url: String, title: String) {
     when {
-        url.startsWith("geo:") || MapsUtils.isGoogleMapsLink(url) -> ChooserOverlay.open(context, url, title)
+        MapsUtils.isLocationLink(url) -> ChooserOverlay.open(context, url, title)
         url.startsWith("http") -> {
             val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -89,6 +95,37 @@ fun copyText(context: Context, text: String) {
     val clip = ClipData.newPlainText("received text", text)
     clipboard.setPrimaryClip(clip)
     Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
+}
+
+/**
+ * Long-pressing a favorite or a history entry: renaming it (the favorites, [onRename]) and, for a place,
+ * adding a shortcut that navigates to it to the Home screen. Put it in the same Box as the card.
+ */
+@Composable
+fun SavedLinkMenu(expanded: Boolean, onDismiss: () -> Unit, url: String, title: String, onRename: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onRename != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename)) },
+                onClick = {
+                    onDismiss()
+                    onRename()
+                },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
+            )
+        }
+        if (MapsUtils.isLocationLink(url)) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_to_home_screen)) },
+                onClick = {
+                    onDismiss()
+                    HomeShortcuts.requestPin(context, url, title)
+                },
+                leadingIcon = { Icon(Icons.Default.Home, contentDescription = null) }
+            )
+        }
+    }
 }
 
 /**

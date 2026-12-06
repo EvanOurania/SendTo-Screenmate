@@ -74,6 +74,9 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="sort">Ordina</string>
     <string name="rename_favorite">Rinomina preferito</string>
     <string name="save">Salva</string>
+    <string name="rename">Rinomina</string>
+    <string name="add_to_home_screen">Aggiungi alla schermata Home</string>
+    <string name="home_shortcut_unsupported">Il launcher di questo dispositivo non permette di aggiungere shortcut alla schermata Home</string>
     <string name="sort_alphabetical">Alfabetico</string>
     <string name="sort_added">Data di aggiunta</string>
     <string name="sort_opened">Ultima apertura</string>
