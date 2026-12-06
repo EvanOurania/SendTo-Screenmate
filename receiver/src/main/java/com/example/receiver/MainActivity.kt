@@ -377,7 +377,8 @@ fun HistoryItemCard(item: HistoryItem, isFavorite: Boolean, onClick: () -> Unit)
                         text = item.title.ifBlank { stringResource(R.string.history_untitled) },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
+                        // Apart from the star and the time, also when it fills the row
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     if (isFavorite) {
                         Icon(
