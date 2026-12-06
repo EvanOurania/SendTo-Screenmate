@@ -1,0 +1,129 @@
+package com.example.receiver
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PlacePagesTest {
+
+    private val home = "geo:0,0?q=1"
+    private val work = "geo:0,0?q=2"
+    private val gym = "geo:0,0?q=3"
+    private val bar = "geo:0,0?q=4"
+    private val duomo = "geo:0,0?q=5"
+    private val web = "https://example.com"
+
+    private val sources = PlaceSources(
+        // In the order of the Favorites screen
+        favorites = listOf(
+            FavoriteItem("Casa", home, addedAt = 1, pinned = true),
+            FavoriteItem("Lavoro", work, addedAt = 2, pinned = true, pinOrder = 1),
+            FavoriteItem("Palestra", gym, addedAt = 3),
+            FavoriteItem("Un sito", web, addedAt = 4),
+        ),
+        history = listOf(
+            HistoryItem("Bar", bar, timestamp = 40),
+            HistoryItem("Gym, old name", gym, timestamp = 30),
+            HistoryItem("Un sito", web, timestamp = 50),
+            HistoryItem("Gym, older", gym, timestamp = 10),
+        ),
+        stats = listOf(
+            DestinationStat(duomo, "Duomo", lastOpenedAt = 200, uses = 1),
+            DestinationStat(home, "Home", lastOpenedAt = 100, uses = 2),
+            DestinationStat(bar, "Bar", lastReceivedAt = 40, uses = 5),
+        ),
+    )
+
+    private fun shown(vararg sections: PlaceSection, noDuplicates: Boolean = false): List<List<String>> =
+        resolvePages(listOf(PlacePage(sections = sections.toList())), sources, noDuplicates)
+            .single().sections.map { section -> section.places.map { it.title } }
+
+    @Test
+    fun eachSourceInItsOrderWithPlacesOnly() {
+        assertEquals(
+            listOf(
+                listOf("Casa", "Lavoro", "Palestra"),
+                listOf("Casa", "Lavoro"),
+                listOf("Duomo", "Casa"),
+                listOf("Bar", "Palestra", "Palestra"),
+                listOf("Bar", "Casa", "Duomo"),
+            ),
+            shown(
+                PlaceSection(source = SectionSource.FAVORITES),
+                PlaceSection(source = SectionSource.PINNED_FAVORITES),
+                PlaceSection(source = SectionSource.RECENTLY_OPENED, limit = null),
+                PlaceSection(source = SectionSource.HISTORY, limit = null, noDuplicates = false),
+                PlaceSection(source = SectionSource.MOST_USED, limit = null),
+            )
+        )
+    }
+
+    @Test
+    fun theFavoritesNamesAreUsedButNotForThePlacesChosen() {
+        val chosen = PlaceSection(source = SectionSource.CHOSEN, places = listOf(Destination("Palestra di via Roma", gym)))
+        assertEquals(listOf(listOf("Palestra di via Roma")), shown(chosen))
+    }
+
+    @Test
+    fun limits() {
+        assertEquals(
+            listOf(listOf("Casa", "Lavoro"), listOf("Bar")),
+            shown(
+                PlaceSection(source = SectionSource.FAVORITES, limit = 2),
+                PlaceSection(source = SectionSource.HISTORY, limit = 1),
+            )
+        )
+    }
+
+    @Test
+    fun noDuplicatesInASection() {
+        assertEquals(
+            listOf(listOf("Bar", "Palestra")),
+            shown(PlaceSection(source = SectionSource.HISTORY, limit = null, noDuplicates = true))
+        )
+    }
+
+    @Test
+    fun noDuplicatesInTheWholeShortcutAcrossPages() {
+        val pages = listOf(
+            PlacePage(sections = listOf(PlaceSection(source = SectionSource.PINNED_FAVORITES))),
+            PlacePage(sections = listOf(PlaceSection(source = SectionSource.MOST_USED, limit = 2))),
+        )
+        val shown = resolvePages(pages, sources, noDuplicates = true).map { page -> page.sections.single().places.map { it.title } }
+        assertEquals("Casa is shown already: the next one takes its place", listOf(listOf("Casa", "Lavoro"), listOf("Bar", "Duomo")), shown)
+    }
+
+    @Test
+    fun savedAndReadBack() {
+        val shortcut = HomeShortcut(
+            "a", "Dove vado?", null,
+            kind = ShortcutKind.CHOOSER,
+            noDuplicates = true,
+            pages = listOf(
+                PlacePage(
+                    title = "Vicini",
+                    sections = listOf(
+                        PlaceSection(title = "Scelti", source = SectionSource.CHOSEN, places = listOf(Destination("Casa", home))),
+                        PlaceSection(source = SectionSource.HISTORY, limit = 3),
+                    )
+                ),
+                PlacePage(sections = listOf(PlaceSection(source = SectionSource.FAVORITES))),
+            ),
+            createdAt = 1,
+        )
+        assertEquals(listOf(shortcut), HomeShortcut.listFromJson(HomeShortcut.listToJson(listOf(shortcut))))
+    }
+
+    @Test
+    fun aRenamedFavoriteIsRenamedInTheShortcuts() {
+        val place = HomeShortcut("a", "Casa", Destination("Casa", home))
+        assertEquals(HomeShortcut("a", "Home", Destination("Home", home)), place.withFavoriteRenamed(home, "Casa", "Home"))
+        assertEquals("Not with a name of its own", place.copy(name = "Mia"), place.copy(name = "Mia").withFavoriteRenamed(home, "Mia2", "Home"))
+
+        val chooser = HomeShortcut(
+            "b", "", null, kind = ShortcutKind.CHOOSER,
+            pages = listOf(PlacePage("p", sections = listOf(PlaceSection("s", source = SectionSource.CHOSEN, places = listOf(Destination("Casa", home), Destination("Bar", bar)))))),
+        )
+        val renamed = chooser.withFavoriteRenamed(home, "Casa", "Home")
+        assertEquals(listOf("Home", "Bar"), renamed.pages.single().sections.single().places.map { it.title })
+    }
+}

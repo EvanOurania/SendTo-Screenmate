@@ -27,6 +27,17 @@ data class Destination(val title: String, val url: String) {
     }
 }
 
+enum class ShortcutKind(val key: String) {
+    /** Navigates to a place. */
+    PLACE("place"),
+    /** Shows places to choose from (see [PlacePage]). */
+    CHOOSER("chooser");
+
+    companion object {
+        fun fromKey(key: String?): ShortcutKind = entries.firstOrNull { it.key == key } ?: PLACE
+    }
+}
+
 /**
  * A shortcut the user built in the Shortcuts screen (see [HomeShortcuts]). It stays there when it's
  * taken off the Home screen, so that it can be put back.
@@ -35,8 +46,13 @@ data class HomeShortcut(
     /** Also the id of the Android shortcut on the Home screen. */
     val id: String,
     val name: String,
-    /** Where it navigates. */
+    /** Where it navigates, for [ShortcutKind.PLACE]. */
     val destination: Destination?,
+    val kind: ShortcutKind = ShortcutKind.PLACE,
+    /** The places to choose from, for [ShortcutKind.CHOOSER]. */
+    val pages: List<PlacePage> = emptyList(),
+    /** In the place chooser, each place only once. */
+    val noDuplicates: Boolean = false,
     /**
      * Seconds before the default app opens by itself, as in the settings: with 0 it navigates without
      * the chooser, unless the default is "ask every time".
@@ -51,13 +67,39 @@ data class HomeShortcut(
         (navigator ?: appSettings).copy(delaySeconds = delaySeconds)
 
     /** The name on the Home screen: never empty, which Android refuses. */
-    fun label(context: Context): String =
-        name.ifBlank { destination?.title?.ifBlank { null } ?: context.getString(R.string.history_untitled) }
+    fun label(context: Context): String = name.ifBlank {
+        when (kind) {
+            ShortcutKind.PLACE -> destination?.title?.ifBlank { null } ?: context.getString(R.string.history_untitled)
+            ShortcutKind.CHOOSER -> context.getString(R.string.choose_place_title)
+        }
+    }
+
+    /** Has what it needs to be saved: a place, or a section to choose from. */
+    val isComplete: Boolean get() = when (kind) {
+        ShortcutKind.PLACE -> destination != null
+        ShortcutKind.CHOOSER -> pages.any { it.sections.isNotEmpty() }
+    }
+
+    /** A favorite was renamed: where it has the old name, it takes the new one. */
+    fun withFavoriteRenamed(url: String, oldTitle: String, newTitle: String): HomeShortcut {
+        fun Destination.renamed() = if (this.url == url && title == oldTitle) copy(title = newTitle) else this
+        val renamedHere = kind == ShortcutKind.PLACE && destination?.url == url && name == oldTitle
+        return copy(
+            name = if (renamedHere) newTitle else name,
+            destination = if (renamedHere) destination?.copy(title = newTitle) else destination,
+            pages = pages.map { page ->
+                page.copy(sections = page.sections.map { section -> section.copy(places = section.places.map { it.renamed() }) })
+            },
+        )
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
         destination?.let { put("destination", it.toJson()) }
+        put("kind", kind.key)
+        if (pages.isNotEmpty()) put("pages", JSONArray(pages.map { it.toJson() }))
+        put("noDuplicates", noDuplicates)
         put("delaySeconds", delaySeconds)
         navigator?.let { put("navigator", it.toJson()) }
         put("createdAt", createdAt)
@@ -70,6 +112,9 @@ data class HomeShortcut(
             id = json.optString("id"),
             name = json.optString("name"),
             destination = Destination.fromJson(json.optJSONObject("destination")),
+            kind = ShortcutKind.fromKey(json.optString("kind")),
+            pages = PlacePage.listFromJson(json.optJSONArray("pages")),
+            noDuplicates = json.optBoolean("noDuplicates"),
             delaySeconds = json.optInt("delaySeconds", 0),
             navigator = NavigatorSettings.fromJson(json.optJSONObject("navigator")),
             createdAt = json.optLong("createdAt"),

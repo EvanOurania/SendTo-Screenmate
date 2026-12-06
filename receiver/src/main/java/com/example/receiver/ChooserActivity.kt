@@ -42,11 +42,36 @@ class ChooserActivity : ComponentActivity() {
         lifecycleScope.launch {
             val shortcut = ShortcutsRepository(this@ChooserActivity).get(id)
             val destination = shortcut?.destination
-            if (shortcut == null || destination == null) {
-                Toast.makeText(this@ChooserActivity, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
-                closeInstant()
-            } else {
-                open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
+            when {
+                shortcut?.kind == ShortcutKind.CHOOSER -> showPlaces(shortcut, shortcut.navigatorSettings(appNavigatorSettings()))
+                shortcut == null || destination == null -> {
+                    Toast.makeText(this@ChooserActivity, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
+                    closeInstant()
+                }
+                else -> open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
+            }
+        }
+    }
+
+    /** A shortcut's places to choose from: the one tapped opens as the shortcut says. */
+    private suspend fun showPlaces(shortcut: HomeShortcut, navigator: NavigatorSettings) {
+        val pages = resolvePages(shortcut.pages, PlaceSources.load(this), shortcut.noDuplicates)
+        var picked = false
+        enableEdgeToEdge() // Keeps the status bar transparent too
+        setContent {
+            ReceiverTheme {
+                PlaceChooserContent(
+                    title = shortcut.label(this),
+                    pages = pages,
+                    onPick = { place ->
+                        // Once, also when tapped twice quickly
+                        if (!picked) {
+                            picked = true
+                            lifecycleScope.launch { open(place.url, place.title, navigator) }
+                        }
+                    },
+                    onClose = ::closeInstant
+                )
             }
         }
     }

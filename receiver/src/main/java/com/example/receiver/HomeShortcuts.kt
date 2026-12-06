@@ -73,17 +73,17 @@ object HomeShortcuts {
             return
         }
         val repository = ShortcutsRepository(context)
-        val shortcut = repository.shortcuts.first().firstOrNull { it.destination?.url == url }
+        val shortcut = repository.shortcuts.first().firstOrNull { it.kind == ShortcutKind.PLACE && it.destination?.url == url }
             ?: HomeShortcut(HomeShortcut.newId(), title, Destination(title, url)).also { repository.save(it) }
         requestPin(context, shortcut)
     }
 
-    /** A favorite was renamed: the shortcuts to it that had its name take the new one. */
+    /** A favorite was renamed: in the shortcuts, where it has its name it takes the new one. */
     suspend fun onFavoriteRenamed(context: Context, url: String, oldTitle: String, newTitle: String) {
         val repository = ShortcutsRepository(context)
-        val renamed = repository.shortcuts.first()
-            .filter { it.destination?.url == url && it.name == oldTitle }
-            .map { it.copy(name = newTitle, destination = it.destination?.copy(title = newTitle)) }
+        val renamed = repository.shortcuts.first().mapNotNull { shortcut ->
+            shortcut.withFavoriteRenamed(url, oldTitle, newTitle).takeIf { it != shortcut }
+        }
         renamed.forEach { repository.save(it) }
         update(context, renamed)
     }

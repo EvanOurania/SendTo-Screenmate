@@ -1,0 +1,160 @@
+package com.example.receiver
+
+import android.content.Context
+import androidx.annotation.StringRes
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Where a [PlaceSection] takes its places from. Places only: web links and text are left out. */
+enum class SectionSource(
+    val key: String,
+    @param:StringRes val label: Int,
+    @param:StringRes val note: Int,
+    /** How many it shows when added; null: all. */
+    val defaultLimit: Int?,
+    /** The list starts with the newest: "the last 5" rather than "the first 5". */
+    val newestFirst: Boolean = false,
+) {
+    CHOSEN("chosen", R.string.source_chosen, R.string.source_chosen_note, null),
+    FAVORITES("favorites", R.string.source_favorites, R.string.source_favorites_note, null),
+    PINNED_FAVORITES("pinned", R.string.source_pinned, R.string.source_pinned_note, null),
+    RECENTLY_OPENED("recent", R.string.source_recent, R.string.source_recent_note, 5, newestFirst = true),
+    HISTORY("history", R.string.source_history, R.string.source_history_note, 5, newestFirst = true),
+    MOST_USED("most_used", R.string.source_most_used, R.string.source_most_used_note, 5);
+
+    /** Only the history can have a place more than once. */
+    val canHaveDuplicates: Boolean get() = this == HISTORY
+
+    companion object {
+        fun fromKey(key: String?): SectionSource = entries.firstOrNull { it.key == key } ?: FAVORITES
+    }
+}
+
+/** A list of places in a [PlacePage], with an optional title. */
+data class PlaceSection(
+    val id: String = newId(),
+    val title: String = "",
+    val source: SectionSource,
+    /** At most this many; null: all. Not for [SectionSource.CHOSEN]. */
+    val limit: Int? = source.defaultLimit,
+    /** Each place once (see [SectionSource.canHaveDuplicates]). */
+    val noDuplicates: Boolean = source.canHaveDuplicates,
+    /** For [SectionSource.CHOSEN]. */
+    val places: List<Destination> = emptyList(),
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("source", source.key)
+        limit?.let { put("limit", it) }
+        put("noDuplicates", noDuplicates)
+        put("places", JSONArray(places.map { it.toJson() }))
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): PlaceSection {
+            val places = json.optJSONArray("places")
+            return PlaceSection(
+                id = json.optString("id").ifBlank { newId() },
+                title = json.optString("title"),
+                source = SectionSource.fromKey(json.optString("source")),
+                limit = if (json.has("limit")) json.optInt("limit") else null,
+                noDuplicates = json.optBoolean("noDuplicates"),
+                places = places?.let { array -> (0 until array.length()).mapNotNull { Destination.fromJson(array.optJSONObject(it)) } }.orEmpty(),
+            )
+        }
+    }
+}
+
+/** What a shortcut's place chooser shows at a time; swiped to the next one, or side by side on wide screens. */
+data class PlacePage(
+    val id: String = newId(),
+    val title: String = "",
+    val sections: List<PlaceSection> = emptyList(),
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("sections", JSONArray(sections.map { it.toJson() }))
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): PlacePage {
+            val sections = json.optJSONArray("sections")
+            return PlacePage(
+                id = json.optString("id").ifBlank { newId() },
+                title = json.optString("title"),
+                sections = sections?.let { array -> (0 until array.length()).map { PlaceSection.fromJson(array.getJSONObject(it)) } }.orEmpty(),
+            )
+        }
+
+        fun listFromJson(array: JSONArray?): List<PlacePage> =
+            array?.let { (0 until it.length()).map { i -> fromJson(it.getJSONObject(i)) } }.orEmpty()
+    }
+}
+
+private fun newId(): String = UUID.randomUUID().toString()
+
+/** What the sections take their places from. */
+data class PlaceSources(
+    /** In the order of the Favorites screen. */
+    val favorites: List<FavoriteItem> = emptyList(),
+    val history: List<HistoryItem> = emptyList(),
+    val stats: List<DestinationStat> = emptyList(),
+) {
+    companion object {
+        suspend fun load(context: Context): PlaceSources {
+            val favorites = FavoritesRepository(context)
+            val stats = DestinationStatsRepository(context)
+            stats.ensureSeeded()
+            return PlaceSources(
+                favorites = sortFavorites(favorites.favorites.first(), favorites.sort.first()),
+                history = HistoryRepository(context).historyItems.first(),
+                stats = stats.stats.first(),
+            )
+        }
+    }
+}
+
+data class ShownSection(val title: String, val places: List<Destination>)
+
+data class ShownPage(val title: String, val sections: List<ShownSection>) {
+    val isEmpty: Boolean get() = sections.all { it.places.isEmpty() }
+}
+
+/**
+ * The places each section shows. With [noDuplicates] a place is shown only the first time, and the
+ * sections after it show others in its place, up to their limit. The places in the favorites have
+ * the name given them there.
+ */
+fun resolvePages(pages: List<PlacePage>, sources: PlaceSources, noDuplicates: Boolean): List<ShownPage> {
+    val favoriteNames = sources.favorites.filter { it.title.isNotBlank() }.associate { it.url to it.title }
+    fun place(url: String, title: String) = Destination(favoriteNames[url] ?: title, url)
+
+    fun candidates(section: PlaceSection): List<Destination> = when (section.source) {
+        SectionSource.CHOSEN -> section.places
+        SectionSource.FAVORITES -> sources.favorites.map { place(it.url, it.title) }
+        SectionSource.PINNED_FAVORITES -> sources.favorites.filter { it.pinned }.map { place(it.url, it.title) }
+        SectionSource.RECENTLY_OPENED -> sources.stats.filter { it.lastOpenedAt > 0 }
+            .sortedByDescending { it.lastOpenedAt }
+            .map { place(it.url, it.title) }
+        SectionSource.HISTORY -> sources.history.sortedByDescending { it.timestamp }.map { place(it.url, it.title) }
+        SectionSource.MOST_USED -> sources.stats.filter { it.uses > 0 }
+            .sortedWith(compareByDescending<DestinationStat> { it.uses }.thenByDescending { maxOf(it.lastOpenedAt, it.lastReceivedAt) })
+            .map { place(it.url, it.title) }
+    }.filter { MapsUtils.isLocationLink(it.url) }
+
+    val shown = mutableSetOf<String>()
+    return pages.map { page ->
+        ShownPage(page.title, page.sections.map { section ->
+            var places = candidates(section)
+            if (section.noDuplicates || noDuplicates) places = places.distinctBy { it.url }
+            if (noDuplicates) places = places.filter { it.url !in shown }
+            section.limit?.let { places = places.take(it) }
+            shown += places.map { it.url }
+            ShownSection(section.title, places)
+        })
+    }
+}
