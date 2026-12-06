@@ -62,6 +62,23 @@
             android:taskAffinity=""
             android:launchMode="standard" />
 
+        <!-- In Android's Share menu: saves the shared link in the favorites -->
+        <activity
+            android:name=".ShareToFavoritesActivity"
+            android:label="@string/add_to_favorites"
+            android:theme="@style/Theme.Receiver.Transparent"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ShortcutEditorActivity"
             android:exported="false"
