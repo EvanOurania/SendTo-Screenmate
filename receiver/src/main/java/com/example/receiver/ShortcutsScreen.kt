@@ -1,6 +1,5 @@
 package com.example.receiver
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,23 +44,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-// The colors of the shortcuts' icon on the Home screen (res/mipmap-anydpi-v26/ic_shortcut_place.xml)
-private val SHORTCUT_ICON_BACKGROUND = Color.White
-private val SHORTCUT_ICON_COLOR = Color(0xFF36808A)
 
 /**
  * The shortcuts built in the app ([HomeShortcut]), the newest first. Each says whether it's on the
@@ -228,7 +219,7 @@ private fun ShortcutCard(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ShortcutIcon(size = 44.dp)
+            ShortcutIconImage(shortcut.icon, size = 44.dp)
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -280,15 +271,4 @@ private fun shortcutSummary(shortcut: HomeShortcut): String {
     }
     val destination = shortcut.destination ?: return stringResource(R.string.no_destination)
     return stringResource(R.string.shortcut_navigates_to, destination.title.ifBlank { destination.url })
-}
-
-/** As it looks on the Home screen. */
-@Composable
-fun ShortcutIcon(size: Dp) {
-    Box(
-        modifier = Modifier.size(size).background(SHORTCUT_ICON_BACKGROUND, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(Icons.Default.Place, contentDescription = null, tint = SHORTCUT_ICON_COLOR, modifier = Modifier.size(size * 0.55f))
-    }
 }

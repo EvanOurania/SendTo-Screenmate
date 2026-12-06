@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +23,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,11 +66,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -121,6 +131,7 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
     var editingSection by remember { mutableStateOf<SectionEdit?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
+    var showIconPicker by remember { mutableStateOf(false) }
     // Here, so that the list is where it was when back from editing a section
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
@@ -140,6 +151,18 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                 showDestinationPicker = false
             },
             onDismiss = { showDestinationPicker = false }
+        )
+        return
+    }
+    if (showIconPicker && shortcut != null) {
+        IconPickerScreen(
+            initial = shortcut.icon,
+            label = shortcut.label(context),
+            onDone = { icon ->
+                draft = shortcut.copy(icon = icon)
+                showIconPicker = false
+            },
+            onDismiss = { showIconPicker = false }
         )
         return
     }
@@ -205,13 +228,20 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
             item(key = "name") {
-                OutlinedTextField(
-                    value = shortcut.name,
-                    onValueChange = { draft = shortcut.copy(name = it) },
-                    label = { Text(stringResource(R.string.shortcut_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButtonWithBadge(icon = shortcut.icon, onClick = { showIconPicker = true })
+                    Spacer(modifier = Modifier.width(16.dp))
+                    OutlinedTextField(
+                        value = shortcut.name,
+                        onValueChange = { draft = shortcut.copy(name = it) },
+                        label = { Text(stringResource(R.string.shortcut_name)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             item(key = "destination") {
@@ -481,6 +511,38 @@ private fun PlaceChooserPreview(shortcut: HomeShortcut, onClose: () -> Unit) {
             onPick = { Toast.makeText(context, R.string.preview_pick_note, Toast.LENGTH_SHORT).show() },
             onClose = onClose
         )
+    }
+}
+
+/** The shortcut's icon as on the Home screen, with a pencil: tapping it changes it. */
+@Composable
+private fun IconButtonWithBadge(icon: ShortcutIcon?, onClick: () -> Unit) {
+    val description = stringResource(R.string.change_icon)
+    Box(
+        modifier = Modifier
+            .size(60.dp)
+            // A round ripple, without cutting the pencil as a clip would
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = false, radius = 30.dp),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { contentDescription = description }
+    ) {
+        ShortcutIconImage(icon, size = 56.dp, modifier = Modifier.align(Alignment.Center))
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(24.dp)
+                // A ring of the background around it, apart from the icon
+                .background(MaterialTheme.colorScheme.background, CircleShape)
+                .padding(2.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+        }
     }
 }
 

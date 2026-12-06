@@ -6,7 +6,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import kotlinx.coroutines.flow.first
 
 /**
@@ -89,6 +88,18 @@ object HomeShortcuts {
     }
 
     /**
+     * The device's theme colors changed (e.g. with a new wallpaper): the shortcuts that have them get
+     * their icon made again. Checked at each start of the app, which can't learn of the change sooner.
+     */
+    suspend fun refreshThemeIcons(context: Context) {
+        val colors = IconColor.themeColors(context) ?: return
+        val repository = ShortcutsRepository(context)
+        if (repository.themeColors() == colors) return
+        update(context, repository.shortcuts.first().filter { it.icon?.usesThemeColor == true })
+        repository.saveThemeColors(colors)
+    }
+
+    /**
      * The shortcuts added from the favorites and the history before the Shortcuts screen existed, which
      * have the link in their intent: they go into it, and get the id in their intent instead. Checked
      * at each start, at no cost once there are none left.
@@ -114,7 +125,7 @@ object HomeShortcuts {
         return ShortcutInfoCompat.Builder(context, shortcut.id)
             .setShortLabel(label)
             .setLongLabel(label)
-            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_shortcut_place))
+            .setIcon(ShortcutIcons.iconCompat(context, shortcut.icon))
             .setIntent(intent)
             .build()
     }

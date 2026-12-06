@@ -60,6 +60,8 @@ data class HomeShortcut(
     val delaySeconds: Int = 0,
     /** Its own navigation apps and Waze options; null: those of the settings. */
     val navigator: NavigatorSettings? = null,
+    /** Its own icon; null: the app's icon for the shortcuts. */
+    val icon: ShortcutIcon? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     /** How it opens, given the settings' [appSettings]: their apps or its own, and its delay. */
@@ -102,6 +104,7 @@ data class HomeShortcut(
         put("noDuplicates", noDuplicates)
         put("delaySeconds", delaySeconds)
         navigator?.let { put("navigator", it.toJson()) }
+        icon?.let { put("icon", it.toJson()) }
         put("createdAt", createdAt)
     }
 
@@ -117,6 +120,7 @@ data class HomeShortcut(
             noDuplicates = json.optBoolean("noDuplicates"),
             delaySeconds = json.optInt("delaySeconds", 0),
             navigator = NavigatorSettings.fromJson(json.optJSONObject("navigator")),
+            icon = ShortcutIcon.fromJson(json.optJSONObject("icon")),
             createdAt = json.optLong("createdAt"),
         )
 
@@ -133,6 +137,7 @@ class ShortcutsRepository(private val context: Context) {
 
     companion object {
         private val SHORTCUTS_KEY = stringPreferencesKey("shortcut_items")
+        private val THEME_COLORS_KEY = stringPreferencesKey("theme_colors")
     }
 
     /** The newest first. */
@@ -152,6 +157,13 @@ class ShortcutsRepository(private val context: Context) {
     /** An app was removed from those the user added: no longer in the shortcuts' own settings. */
     suspend fun removeApp(app: String) = edit { items ->
         items.map { shortcut -> shortcut.navigator?.let { shortcut.copy(navigator = it.withoutApp(app)) } ?: shortcut }
+    }
+
+    /** The device's theme colors when the icons that have them were made (see [IconColor.themeColors]). */
+    suspend fun themeColors(): String? = context.shortcutsDataStore.data.first()[THEME_COLORS_KEY]
+
+    suspend fun saveThemeColors(colors: String) {
+        context.shortcutsDataStore.edit { it[THEME_COLORS_KEY] = colors }
     }
 
     /** Adds them, except the ones already there. */
