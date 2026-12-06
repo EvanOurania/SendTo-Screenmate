@@ -12,12 +12,12 @@ class ShortcutsTest {
     @Test
     fun savedAndReadBack() {
         val shortcuts = listOf(
-            HomeShortcut("a", "Casa", Destination("Via Roma 1", "geo:0,0?q=Via%20Roma%201"), delaySeconds = 5, createdAt = 5),
+            HomeShortcut("a", "Casa", Destination("Via Roma 1", "geo:0,0?q=Via%20Roma%201"), createdAt = 5),
             HomeShortcut("b", "", null, createdAt = 7),
             HomeShortcut(
                 "c", "Ufficio", Destination("Ufficio", "https://maps.app.goo.gl/abc"),
                 navigator = NavigatorSettings(
-                    delaySeconds = 0,
+                    delaySeconds = 7,
                     mapsApps = setOf(ReceiverRepository.APP_MAPS),
                     mapsDefaultApp = ReceiverRepository.APP_NONE,
                     geoApps = emptySet(),
@@ -35,7 +35,6 @@ class ShortcutsTest {
     fun missingValuesGetTheDefaults() {
         val json = JSONArray().put(JSONObject().put("id", "a").put("name", "Casa")).toString()
         val shortcut = HomeShortcut.listFromJson(json).single()
-        assertEquals("Navigates right away, as the shortcuts made from the favorites did", 0, shortcut.delaySeconds)
         assertNull(shortcut.destination)
         assertNull("Opens with the app's settings", shortcut.navigator)
     }
@@ -48,11 +47,23 @@ class ShortcutsTest {
     }
 
     @Test
-    fun itsDelayGoesWithTheAppsOfTheSettingsOrItsOwn() {
+    fun opensAsTheSettingsSayOrAsItsOwn() {
         val appSettings = NavigatorSettings(delaySeconds = 5, mapsDefaultApp = ReceiverRepository.APP_WAZE)
         val own = NavigatorSettings(delaySeconds = 8, mapsDefaultApp = ReceiverRepository.APP_MAPS)
-        val shortcut = HomeShortcut("a", "Casa", null, delaySeconds = 0)
-        assertEquals(appSettings.copy(delaySeconds = 0), shortcut.navigatorSettings(appSettings))
-        assertEquals(own.copy(delaySeconds = 0), shortcut.copy(navigator = own).navigatorSettings(appSettings))
+        val shortcut = HomeShortcut("a", "Casa", null)
+        assertEquals("Also the delay", appSettings, shortcut.navigatorSettings(appSettings))
+        assertEquals(own, shortcut.copy(navigator = own).navigatorSettings(appSettings))
+    }
+
+    @Test
+    fun theDelaySavedApartGoesToItsOwnSettings() {
+        val own = NavigatorSettings(delaySeconds = 5).toJson()
+        val json = JSONArray()
+            .put(JSONObject().put("id", "a").put("delaySeconds", 0).put("navigator", own))
+            .put(JSONObject().put("id", "b").put("delaySeconds", 0))
+            .toString()
+        val (withOwn, asSettings) = HomeShortcut.listFromJson(json)
+        assertEquals(0, withOwn.navigator?.delaySeconds)
+        assertNull("The settings' delay, as their apps", asSettings.navigator)
     }
 }

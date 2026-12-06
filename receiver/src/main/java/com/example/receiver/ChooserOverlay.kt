@@ -75,7 +75,7 @@ object ChooserOverlay {
     fun showPlaces(context: Context, shortcut: HomeShortcut, navigator: NavigatorSettings) {
         showWindow(context) { window ->
             val appContext = context.applicationContext
-            val pages = resolvePages(shortcut.pages, PlaceSources.load(appContext), shortcut.noDuplicates)
+            val pages = shortcut.shownPages(PlaceSources.load(appContext))
             var picked = false
             window.setContent {
                 PlaceChooserContent(

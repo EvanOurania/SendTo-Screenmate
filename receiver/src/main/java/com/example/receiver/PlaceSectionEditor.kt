@@ -226,7 +226,8 @@ fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> U
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        // As far from the card's edge as the checkbox
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp))
     }
 }
 

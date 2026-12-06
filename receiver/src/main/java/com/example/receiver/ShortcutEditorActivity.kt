@@ -268,11 +268,18 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                             EditorDivider()
                             when (shortcut.kind) {
                                 ShortcutKind.PLACE -> DestinationRow(shortcut.destination, onChoose = { showDestinationPicker = true })
-                                ShortcutKind.CHOOSER -> CheckboxRow(
-                                    label = stringResource(R.string.no_duplicates_overall),
-                                    checked = shortcut.noDuplicates,
-                                    onCheckedChange = { draft = shortcut.copy(noDuplicates = it) }
-                                )
+                                ShortcutKind.CHOOSER -> Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                    CheckboxRow(
+                                        label = stringResource(R.string.no_duplicates_overall),
+                                        checked = shortcut.noDuplicates,
+                                        onCheckedChange = { draft = shortcut.copy(noDuplicates = it) }
+                                    )
+                                    CheckboxRow(
+                                        label = stringResource(R.string.hide_empty_pages),
+                                        checked = shortcut.hideEmptyPages,
+                                        onCheckedChange = { draft = shortcut.copy(hideEmptyPages = it) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -308,20 +315,23 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                     }
                 }
 
-                item(key = "page-actions") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                item(key = "add-page") {
+                    TextButton(
+                        onClick = { changeDraft { it.copy(pages = it.pages + PlacePage()) } },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        TextButton(onClick = { changeDraft { it.copy(pages = it.pages + PlacePage()) } }) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.add_page))
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { showPreview = true }) {
-                            Text(stringResource(R.string.preview))
-                        }
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.add_page))
+                    }
+                }
+
+                item(key = "preview") {
+                    OutlinedButton(
+                        onClick = { showPreview = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Text(stringResource(R.string.preview))
                     }
                 }
             }
@@ -331,13 +341,6 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                     SectionHeader(stringResource(R.string.section_auto_open))
                     SettingsGroupCard {
                         Column {
-                            // Its own, also with the apps of the settings
-                            DelaySlider(
-                                seconds = shortcut.delaySeconds,
-                                onChange = { seconds -> draft = draft?.copy(delaySeconds = seconds) },
-                                modifier = Modifier.padding(16.dp)
-                            )
-                            EditorDivider()
                             Column(modifier = Modifier.padding(vertical = 8.dp)) {
                                 ChoiceRow(
                                     label = stringResource(R.string.shortcut_apps_as_settings),
@@ -355,8 +358,7 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                                 EditorDivider()
                                 NavigatorSettingsEditor(
                                     settings = navigator,
-                                    onChange = { changed -> draft = draft?.copy(navigator = changed) },
-                                    showDelay = false // The shortcut's own, above
+                                    onChange = { changed -> draft = draft?.copy(navigator = changed) }
                                 )
                             }
                         }
@@ -503,7 +505,7 @@ private fun PlaceChooserPreview(shortcut: HomeShortcut, onClose: () -> Unit) {
     val context = LocalContext.current
     val sources by produceState<PlaceSources?>(null) { value = PlaceSources.load(context) }
     val loaded = sources ?: return
-    val pages = remember(shortcut, loaded) { resolvePages(shortcut.pages, loaded, shortcut.noDuplicates) }
+    val pages = remember(shortcut, loaded) { shortcut.shownPages(loaded) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PlaceChooserContent(
             title = shortcut.label(context),
@@ -558,7 +560,7 @@ fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp))
     }
 }
 

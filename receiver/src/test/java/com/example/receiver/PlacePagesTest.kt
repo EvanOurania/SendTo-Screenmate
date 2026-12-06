@@ -93,6 +93,22 @@ class PlacePagesTest {
     }
 
     @Test
+    fun theEmptyPagesHidden() {
+        val pinned = PlacePage("1", "Fissati", listOf(PlaceSection(source = SectionSource.PINNED_FAVORITES)))
+        val none = PlacePage("2", "Scelti", listOf(PlaceSection(source = SectionSource.CHOSEN)))
+        val webOnly = PlacePage("3", "Siti", listOf(PlaceSection(source = SectionSource.CHOSEN, places = listOf(Destination("Un sito", web)))))
+        val shortcut = HomeShortcut("a", "", null, kind = ShortcutKind.CHOOSER, pages = listOf(none, pinned, webOnly))
+
+        assertEquals(listOf("Scelti", "Fissati", "Siti"), shortcut.shownPages(sources).map { it.title })
+        assertEquals(listOf("Fissati"), shortcut.copy(hideEmptyPages = true).shownPages(sources).map { it.title })
+        assertEquals(
+            "All empty: one says so",
+            listOf("Scelti"),
+            shortcut.copy(hideEmptyPages = true, pages = listOf(none, webOnly)).shownPages(sources).map { it.title }
+        )
+    }
+
+    @Test
     fun aSectionMovedToTheEndOfAnotherPage() {
         val a = PlaceSection("a", source = SectionSource.FAVORITES)
         val b = PlaceSection("b", source = SectionSource.HISTORY)
@@ -122,6 +138,7 @@ class PlacePagesTest {
             "a", "Dove vado?", null,
             kind = ShortcutKind.CHOOSER,
             noDuplicates = true,
+            hideEmptyPages = true,
             pages = listOf(
                 PlacePage(
                     title = "Vicini",

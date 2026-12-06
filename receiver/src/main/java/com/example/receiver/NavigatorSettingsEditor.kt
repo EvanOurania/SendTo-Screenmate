@@ -29,7 +29,6 @@ import kotlin.math.roundToInt
 
 /**
  * The settings' section "Navigation Apps and Auto-Open", also for a shortcut's own settings.
- * [showDelay]: false for a shortcut, which has its own delay also with the apps of the settings.
  * The apps added from those that take shares are the same everywhere: removing one takes it out
  * of the shortcuts too.
  */
@@ -38,7 +37,6 @@ fun NavigatorSettingsEditor(
     settings: NavigatorSettings,
     onChange: (NavigatorSettings) -> Unit,
     modifier: Modifier = Modifier,
-    showDelay: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -67,10 +65,8 @@ fun NavigatorSettingsEditor(
     fun Divider() = HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
     Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (showDelay) {
-            DelaySlider(settings.delaySeconds, onChange = { onChange(settings.copy(delaySeconds = it)) })
-            Divider()
-        }
+        DelaySlider(settings.delaySeconds, onChange = { onChange(settings.copy(delaySeconds = it)) })
+        Divider()
 
         Text(stringResource(R.string.auto_open_maps_label), style = MaterialTheme.typography.titleSmall)
         ChooserAppsSelector(
@@ -133,7 +129,7 @@ fun NavigatorSettingsEditor(
 
 /** Seconds before the default app opens by itself: [onChange] once the finger is lifted, not at every step. */
 @Composable
-fun DelaySlider(seconds: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun DelaySlider(seconds: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     var delay by remember(seconds) { mutableIntStateOf(seconds) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(pluralStringResource(R.plurals.auto_open_delay_label, delay, delay), style = MaterialTheme.typography.bodyLarge)

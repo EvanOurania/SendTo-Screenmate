@@ -106,12 +106,16 @@ object HomeShortcuts {
      */
     suspend fun importLegacy(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val legacy = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).mapNotNull { info ->
-            val url = info.intent.getStringExtra(EXTRA_URL) ?: return@mapNotNull null
+        val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .filter { it.intent.hasExtra(EXTRA_URL) }
+        if (pinned.isEmpty()) return
+        // They navigated right away: with the settings' apps and no delay
+        val navigator = ReceiverRepository(context).navigatorSettings.first().copy(delaySeconds = 0)
+        val legacy = pinned.map { info ->
+            val url = info.intent.getStringExtra(EXTRA_URL).orEmpty()
             val title = info.intent.getStringExtra(EXTRA_TITLE).orEmpty()
-            HomeShortcut(info.id, info.shortLabel.toString(), Destination(title, url))
+            HomeShortcut(info.id, info.shortLabel.toString(), Destination(title, url), navigator = navigator)
         }
-        if (legacy.isEmpty()) return
         ShortcutsRepository(context).addMissing(legacy)
         update(context, legacy)
     }

@@ -62,7 +62,7 @@ class ChooserActivity : ComponentActivity() {
             closeInstant()
             return
         }
-        val pages = resolvePages(shortcut.pages, PlaceSources.load(this), shortcut.noDuplicates)
+        val pages = shortcut.shownPages(PlaceSources.load(this))
         var picked = false
         enableEdgeToEdge() // Keeps the status bar transparent too
         setContent {

@@ -102,6 +102,7 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="shortcut_kind_chooser">A choice of places</string>
     <string name="shortcut_chooses_from">Choose among: %1$s</string>
     <string name="no_duplicates_overall">No duplicates in the whole shortcut</string>
+    <string name="hide_empty_pages">Hide the empty pages</string>
     <string name="no_duplicates">No duplicates</string>
     <string name="page_number">Page %1$d</string>
     <string name="page_title_hint">Page title (optional)</string>

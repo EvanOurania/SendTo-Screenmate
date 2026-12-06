@@ -53,20 +53,23 @@ data class HomeShortcut(
     val pages: List<PlacePage> = emptyList(),
     /** In the place chooser, each place only once. */
     val noDuplicates: Boolean = false,
-    /**
-     * Seconds before the default app opens by itself, as in the settings: with 0 it navigates without
-     * the chooser, unless the default is "ask every time".
-     */
-    val delaySeconds: Int = 0,
-    /** Its own navigation apps and Waze options; null: those of the settings. */
+    /** In the place chooser, no pages without places. */
+    val hideEmptyPages: Boolean = false,
+    /** Its own navigation apps, delay and Waze options; null: those of the settings. */
     val navigator: NavigatorSettings? = null,
     /** Its own icon; null: the app's icon for the shortcuts. */
     val icon: ShortcutIcon? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
-    /** How it opens, given the settings' [appSettings]: their apps or its own, and its delay. */
-    fun navigatorSettings(appSettings: NavigatorSettings): NavigatorSettings =
-        (navigator ?: appSettings).copy(delaySeconds = delaySeconds)
+    /** How it opens: as the settings say ([appSettings]), or as its own. */
+    fun navigatorSettings(appSettings: NavigatorSettings): NavigatorSettings = navigator ?: appSettings
+
+    /** What its place chooser shows, with the places of [sources]. */
+    fun shownPages(sources: PlaceSources): List<ShownPage> {
+        val shown = resolvePages(pages, sources, noDuplicates)
+        // When they're all empty, one is left to say so
+        return if (hideEmptyPages) shown.filterNot { it.isEmpty }.ifEmpty { shown.take(1) } else shown
+    }
 
     /** The name on the Home screen: never empty, which Android refuses. */
     fun label(context: Context): String = name.ifBlank {
@@ -102,7 +105,7 @@ data class HomeShortcut(
         put("kind", kind.key)
         if (pages.isNotEmpty()) put("pages", JSONArray(pages.map { it.toJson() }))
         put("noDuplicates", noDuplicates)
-        put("delaySeconds", delaySeconds)
+        put("hideEmptyPages", hideEmptyPages)
         navigator?.let { put("navigator", it.toJson()) }
         icon?.let { put("icon", it.toJson()) }
         put("createdAt", createdAt)
@@ -118,8 +121,11 @@ data class HomeShortcut(
             kind = ShortcutKind.fromKey(json.optString("kind")),
             pages = PlacePage.listFromJson(json.optJSONArray("pages")),
             noDuplicates = json.optBoolean("noDuplicates"),
-            delaySeconds = json.optInt("delaySeconds", 0),
-            navigator = NavigatorSettings.fromJson(json.optJSONObject("navigator")),
+            hideEmptyPages = json.optBoolean("hideEmptyPages"),
+            navigator = NavigatorSettings.fromJson(json.optJSONObject("navigator"))?.let { navigator ->
+                // Saved when the shortcuts had a delay of their own, also with the settings' apps
+                if (json.has("delaySeconds")) navigator.copy(delaySeconds = json.optInt("delaySeconds")) else navigator
+            },
             icon = ShortcutIcon.fromJson(json.optJSONObject("icon")),
             createdAt = json.optLong("createdAt"),
         )
