@@ -2,6 +2,7 @@ package com.example.receiver
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +17,16 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -269,10 +274,23 @@ fun sectionSummary(section: PlaceSection): String {
     return if (section.source.canHaveDuplicates && section.noDuplicates) "$count · ${stringResource(R.string.no_duplicates)}" else count
 }
 
-/** A section in the shortcut editor: tap to edit it. */
+/**
+ * A section in the shortcut editor: tap to edit it. Its menu moves it to the end of another page
+ * ([pageLabels]: the names of all the pages, its own being [pageIndex]) or deletes it.
+ * [dragHandle]: to drag it among the sections of its page.
+ */
 @Composable
-fun SectionRow(section: PlaceSection, onClick: () -> Unit, onDelete: () -> Unit) {
+fun SectionRow(
+    section: PlaceSection,
+    pageIndex: Int,
+    pageLabels: List<String>,
+    onClick: () -> Unit,
+    onMoveTo: (pageIndex: Int) -> Unit,
+    onDelete: () -> Unit,
+    dragHandle: (@Composable () -> Unit)? = null,
+) {
     val sourceLabel = stringResource(section.source.label)
+    var showMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -292,8 +310,45 @@ fun SectionRow(section: PlaceSection, onClick: () -> Unit, onDelete: () -> Unit)
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_section))
+        Box {
+            IconButton(onClick = { showMenu = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more_options))
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                pageLabels.forEachIndexed { index, label ->
+                    if (index != pageIndex) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.move_to_page, label)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onMoveTo(index)
+                            }
+                        )
+                    }
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.delete_section)) },
+                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    }
+                )
+            }
         }
+        dragHandle?.invoke()
+    }
+}
+
+/** Press and drag to move what it's in: give it the library's draggableHandle modifier. */
+@Composable
+fun DragHandle(modifier: Modifier) {
+    IconButton(onClick = {}, modifier = modifier) {
+        Icon(
+            painterResource(R.drawable.ic_drag_handle),
+            contentDescription = stringResource(R.string.drag_to_move),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

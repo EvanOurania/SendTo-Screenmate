@@ -97,6 +97,21 @@ data class PlacePage(
 
 private fun newId(): String = UUID.randomUUID().toString()
 
+/** The list with the item at [from] moved to [to], the others shifting to make room. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
+
+/** The section [sectionIndex] of the page [fromPage] moved to the end of the page [toPage]. */
+fun List<PlacePage>.withSectionMoved(fromPage: Int, sectionIndex: Int, toPage: Int): List<PlacePage> {
+    val section = this[fromPage].sections[sectionIndex]
+    return mapIndexed { index, page ->
+        when (index) {
+            fromPage -> page.copy(sections = page.sections.filterIndexed { i, _ -> i != sectionIndex })
+            toPage -> page.copy(sections = page.sections + section)
+            else -> page
+        }
+    }
+}
+
 /** What the sections take their places from. */
 data class PlaceSources(
     /** In the order of the Favorites screen. */

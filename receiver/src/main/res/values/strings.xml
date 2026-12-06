@@ -109,6 +109,11 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="delete_page">Delete page</string>
     <string name="add_section">Add section</string>
     <string name="delete_section">Delete section</string>
+    <string name="page_number_titled">Page %1$d (%2$s)</string>
+    <string name="move_to_page">Move to %1$s</string>
+    <string name="more_options">More options</string>
+    <string name="preview">Preview</string>
+    <string name="preview_pick_note">In the preview, places don\'t open</string>
     <string name="new_section">New section</string>
     <string name="edit_section">Edit section</string>
     <string name="no_sections">No sections: add one to choose which places to show</string>

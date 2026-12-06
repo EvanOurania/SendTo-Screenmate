@@ -109,6 +109,11 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="delete_page">Elimina pagina</string>
     <string name="add_section">Aggiungi sezione</string>
     <string name="delete_section">Elimina sezione</string>
+    <string name="page_number_titled">Pagina %1$d (%2$s)</string>
+    <string name="move_to_page">Sposta in %1$s</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="preview">Anteprima</string>
+    <string name="preview_pick_note">Nell\'anteprima i luoghi non si aprono</string>
     <string name="new_section">Nuova sezione</string>
     <string name="edit_section">Modifica sezione</string>
     <string name="no_sections">Nessuna sezione: aggiungine una per scegliere quali luoghi mostrare</string>

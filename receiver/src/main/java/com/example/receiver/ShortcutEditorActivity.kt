@@ -3,13 +3,16 @@ package com.example.receiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +21,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -33,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -44,20 +50,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.receiver.ui.theme.ReceiverTheme
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableColumn
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /** Makes or edits a [HomeShortcut]: opened from the Shortcuts screen. */
 class ShortcutEditorActivity : ComponentActivity() {
@@ -104,6 +120,16 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
     var showDestinationPicker by remember { mutableStateOf(false) }
     var editingSection by remember { mutableStateOf<SectionEdit?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
+    // Here, so that the list is where it was when back from editing a section
+    val listState = rememberLazyListState()
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        // Only the pages are items of the list: the sections move inside their page
+        val current = draft ?: return@rememberReorderableLazyListState
+        val fromIndex = current.pages.indexOfFirst { pageKey(it) == from.key }
+        val toIndex = current.pages.indexOfFirst { pageKey(it) == to.key }
+        if (fromIndex >= 0 && toIndex >= 0) draft = current.copy(pages = current.pages.moved(fromIndex, toIndex))
+    }
 
     val shortcut = draft
     if (showDestinationPicker && shortcut != null) {
@@ -166,96 +192,152 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
         }
     ) { padding ->
         if (shortcut == null) return@Scaffold // Loading
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 32.dp)
+        val pageLabels = shortcut.pages.mapIndexed { index, page ->
+            if (page.title.isBlank()) stringResource(R.string.page_number, index + 1)
+            else stringResource(R.string.page_number_titled, index + 1, page.title)
+        }
+        fun changeDraft(change: (HomeShortcut) -> HomeShortcut) {
+            draft = draft?.let(change)
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.padding(padding),
+            contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            OutlinedTextField(
-                value = shortcut.name,
-                onValueChange = { draft = shortcut.copy(name = it) },
-                label = { Text(stringResource(R.string.shortcut_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+            item(key = "name") {
+                OutlinedTextField(
+                    value = shortcut.name,
+                    onValueChange = { draft = shortcut.copy(name = it) },
+                    label = { Text(stringResource(R.string.shortcut_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
 
-            SectionHeader(stringResource(R.string.shortcut_destination))
-            SettingsGroupCard {
+            item(key = "destination") {
                 Column {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        ChoiceRow(
-                            label = stringResource(R.string.shortcut_kind_place),
-                            selected = shortcut.kind == ShortcutKind.PLACE,
-                            onClick = { draft = shortcut.copy(kind = ShortcutKind.PLACE) }
-                        )
-                        ChoiceRow(
-                            label = stringResource(R.string.shortcut_kind_chooser),
-                            selected = shortcut.kind == ShortcutKind.CHOOSER,
-                            onClick = {
-                                // The first time, a page with the favorites
-                                val pages = shortcut.pages.ifEmpty { listOf(PlacePage(sections = listOf(PlaceSection(source = SectionSource.FAVORITES)))) }
-                                draft = shortcut.copy(kind = ShortcutKind.CHOOSER, pages = pages)
+                    SectionHeader(stringResource(R.string.shortcut_destination))
+                    SettingsGroupCard {
+                        Column {
+                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                ChoiceRow(
+                                    label = stringResource(R.string.shortcut_kind_place),
+                                    selected = shortcut.kind == ShortcutKind.PLACE,
+                                    onClick = { draft = shortcut.copy(kind = ShortcutKind.PLACE) }
+                                )
+                                ChoiceRow(
+                                    label = stringResource(R.string.shortcut_kind_chooser),
+                                    selected = shortcut.kind == ShortcutKind.CHOOSER,
+                                    onClick = {
+                                        // The first time, a page with the favorites
+                                        val pages = shortcut.pages.ifEmpty { listOf(PlacePage(sections = listOf(PlaceSection(source = SectionSource.FAVORITES)))) }
+                                        draft = shortcut.copy(kind = ShortcutKind.CHOOSER, pages = pages)
+                                    }
+                                )
                             }
-                        )
-                    }
-                    EditorDivider()
-                    when (shortcut.kind) {
-                        ShortcutKind.PLACE -> DestinationRow(shortcut.destination, onChoose = { showDestinationPicker = true })
-                        ShortcutKind.CHOOSER -> CheckboxRow(
-                            label = stringResource(R.string.no_duplicates_overall),
-                            checked = shortcut.noDuplicates,
-                            onCheckedChange = { draft = shortcut.copy(noDuplicates = it) }
-                        )
+                            EditorDivider()
+                            when (shortcut.kind) {
+                                ShortcutKind.PLACE -> DestinationRow(shortcut.destination, onChoose = { showDestinationPicker = true })
+                                ShortcutKind.CHOOSER -> CheckboxRow(
+                                    label = stringResource(R.string.no_duplicates_overall),
+                                    checked = shortcut.noDuplicates,
+                                    onCheckedChange = { draft = shortcut.copy(noDuplicates = it) }
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             if (shortcut.kind == ShortcutKind.CHOOSER) {
-                PagesEditor(
-                    pages = shortcut.pages,
-                    onPagesChange = { draft = shortcut.copy(pages = it) },
-                    onEditSection = { pageIndex, sectionIndex ->
-                        editingSection = SectionEdit(pageIndex, sectionIndex, shortcut.pages[pageIndex].sections[sectionIndex])
-                    },
-                    onAddSection = { pageIndex -> editingSection = SectionEdit(pageIndex, null, PlaceSection(source = SectionSource.FAVORITES)) }
-                )
-            }
-
-            SectionHeader(stringResource(R.string.section_auto_open))
-            SettingsGroupCard {
-                Column {
-                    // Its own, also with the apps of the settings
-                    DelaySlider(
-                        seconds = shortcut.delaySeconds,
-                        onChange = { seconds -> draft = draft?.copy(delaySeconds = seconds) },
-                        modifier = Modifier.padding(16.dp)
-                    )
-                    EditorDivider()
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        ChoiceRow(
-                            label = stringResource(R.string.shortcut_apps_as_settings),
-                            selected = shortcut.navigator == null,
-                            onClick = { draft = shortcut.copy(navigator = null) }
-                        )
-                        ChoiceRow(
-                            label = stringResource(R.string.shortcut_apps_custom),
-                            selected = shortcut.navigator != null,
-                            onClick = { if (shortcut.navigator == null) draft = shortcut.copy(navigator = appNavigatorSettings) }
+                itemsIndexed(shortcut.pages, key = { _, page -> pageKey(page) }) { pageIndex, page ->
+                    val canMove = shortcut.pages.size > 1
+                    ReorderableItem(reorderState, key = pageKey(page), enabled = canMove) { isDragging ->
+                        PageEditor(
+                            page = page,
+                            pageIndex = pageIndex,
+                            pageLabels = pageLabels,
+                            isDragging = isDragging,
+                            onChange = { changed ->
+                                changeDraft { it.copy(pages = it.pages.map { old -> if (old.id == changed.id) changed else old }) }
+                            },
+                            onDelete = if (canMove) {
+                                { changeDraft { it.copy(pages = it.pages.filter { old -> old.id != page.id }) } }
+                            } else null,
+                            onMoveSection = { sectionIndex, toPage ->
+                                changeDraft { it.copy(pages = it.pages.withSectionMoved(pageIndex, sectionIndex, toPage)) }
+                            },
+                            onEditSection = { sectionIndex ->
+                                editingSection = SectionEdit(pageIndex, sectionIndex, page.sections[sectionIndex])
+                            },
+                            onAddSection = { editingSection = SectionEdit(pageIndex, null, PlaceSection(source = SectionSource.FAVORITES)) },
+                            dragHandle = if (canMove) {
+                                { DragHandle(Modifier.draggableHandle()) }
+                            } else null
                         )
                     }
-                    val navigator = shortcut.navigator
-                    if (navigator != null) {
-                        EditorDivider()
-                        NavigatorSettingsEditor(
-                            settings = navigator,
-                            onChange = { changed -> draft = draft?.copy(navigator = changed) },
-                            showDelay = false // The shortcut's own, above
-                        )
+                }
+
+                item(key = "page-actions") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { changeDraft { it.copy(pages = it.pages + PlacePage()) } }) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.add_page))
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { showPreview = true }) {
+                            Text(stringResource(R.string.preview))
+                        }
+                    }
+                }
+            }
+
+            item(key = "auto-open") {
+                Column {
+                    SectionHeader(stringResource(R.string.section_auto_open))
+                    SettingsGroupCard {
+                        Column {
+                            // Its own, also with the apps of the settings
+                            DelaySlider(
+                                seconds = shortcut.delaySeconds,
+                                onChange = { seconds -> draft = draft?.copy(delaySeconds = seconds) },
+                                modifier = Modifier.padding(16.dp)
+                            )
+                            EditorDivider()
+                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                ChoiceRow(
+                                    label = stringResource(R.string.shortcut_apps_as_settings),
+                                    selected = shortcut.navigator == null,
+                                    onClick = { draft = shortcut.copy(navigator = null) }
+                                )
+                                ChoiceRow(
+                                    label = stringResource(R.string.shortcut_apps_custom),
+                                    selected = shortcut.navigator != null,
+                                    onClick = { if (shortcut.navigator == null) draft = shortcut.copy(navigator = appNavigatorSettings) }
+                                )
+                            }
+                            val navigator = shortcut.navigator
+                            if (navigator != null) {
+                                EditorDivider()
+                                NavigatorSettingsEditor(
+                                    settings = navigator,
+                                    onChange = { changed -> draft = draft?.copy(navigator = changed) },
+                                    showDelay = false // The shortcut's own, above
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showPreview && shortcut != null) {
+        PlaceChooserPreview(shortcut, onClose = { showPreview = false })
     }
 
     if (showDiscardDialog) {
@@ -287,64 +369,118 @@ private fun HomeShortcut.withSection(pageIndex: Int, sectionIndex: Int?, section
 private fun EditorDivider() =
     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
-/** The pages of a place chooser, each with its title and sections. */
-@Composable
-private fun PagesEditor(
-    pages: List<PlacePage>,
-    onPagesChange: (List<PlacePage>) -> Unit,
-    onEditSection: (pageIndex: Int, sectionIndex: Int) -> Unit,
-    onAddSection: (pageIndex: Int) -> Unit,
-) {
-    fun changePage(index: Int, change: (PlacePage) -> PlacePage) =
-        onPagesChange(pages.mapIndexed { i, page -> if (i == index) change(page) else page })
+private fun pageKey(page: PlacePage) = "page:${page.id}"
 
-    pages.forEachIndexed { pageIndex, page ->
-        Row(verticalAlignment = Alignment.Bottom) {
-            Box(modifier = Modifier.weight(1f)) {
-                SectionHeader(stringResource(R.string.page_number, pageIndex + 1))
-            }
-            if (pages.size > 1) {
-                IconButton(onClick = { onPagesChange(pages.filterIndexed { i, _ -> i != pageIndex }) }, modifier = Modifier.padding(end = 16.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_page))
+/**
+ * A page of a place chooser: its title and its sections, which are dragged among themselves or moved
+ * to another page from their menu. [onDelete] and [dragHandle] (to drag it among the other pages):
+ * null when it's the only one.
+ */
+@Composable
+private fun PageEditor(
+    page: PlacePage,
+    pageIndex: Int,
+    pageLabels: List<String>,
+    isDragging: Boolean,
+    onChange: (PlacePage) -> Unit,
+    onDelete: (() -> Unit)?,
+    onMoveSection: (sectionIndex: Int, toPage: Int) -> Unit,
+    onEditSection: (sectionIndex: Int) -> Unit,
+    onAddSection: () -> Unit,
+    dragHandle: (@Composable () -> Unit)?,
+) {
+    // The dragged sections are put in their place once dropped: with the page as it is then
+    val currentPage by rememberUpdatedState(page)
+    val currentOnChange by rememberUpdatedState(onChange)
+    // Lifted while dragged, and opaque over the others
+    val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp, label = "pageElevation")
+    Surface(color = MaterialTheme.colorScheme.background, shadowElevation = elevation, shape = RoundedCornerShape(16.dp)) {
+        Column(modifier = Modifier.padding(bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(modifier = Modifier.weight(1f)) {
+                    SectionHeader(stringResource(R.string.page_number, pageIndex + 1))
+                }
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_page))
+                    }
+                }
+                if (dragHandle != null) {
+                    Box(modifier = Modifier.padding(end = 16.dp)) { dragHandle() }
                 }
             }
-        }
-        SettingsGroupCard {
-            Column {
-                OutlinedTextField(
-                    value = page.title,
-                    onValueChange = { title -> changePage(pageIndex) { it.copy(title = title) } },
-                    label = { Text(stringResource(R.string.page_title_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp)
-                )
-                if (page.sections.isEmpty()) {
-                    Text(
-                        stringResource(R.string.no_sections),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+            SettingsGroupCard {
+                Column {
+                    OutlinedTextField(
+                        value = page.title,
+                        onValueChange = { title -> onChange(page.copy(title = title)) },
+                        label = { Text(stringResource(R.string.page_title_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp)
                     )
-                }
-                page.sections.forEachIndexed { sectionIndex, section ->
-                    SectionRow(
-                        section,
-                        onClick = { onEditSection(pageIndex, sectionIndex) },
-                        onDelete = { changePage(pageIndex) { it.copy(sections = it.sections.filterIndexed { i, _ -> i != sectionIndex }) } }
-                    )
-                }
-                TextButton(onClick = { onAddSection(pageIndex) }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.add_section))
+                    if (page.sections.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_sections),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    // Opaque, as the card looks, while dragged over the others
+                    val draggedColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f).compositeOver(MaterialTheme.colorScheme.background)
+                    ReorderableColumn(
+                        list = page.sections,
+                        onSettle = { from, to ->
+                            currentOnChange(currentPage.copy(sections = currentPage.sections.moved(from, to)))
+                        }
+                    ) { sectionIndex, section, isSectionDragging ->
+                        key(section.id) {
+                            ReorderableItem {
+                                val sectionElevation by animateDpAsState(if (isSectionDragging) 4.dp else 0.dp, label = "sectionElevation")
+                                Surface(
+                                    color = if (isSectionDragging) draggedColor else Color.Transparent,
+                                    shadowElevation = sectionElevation
+                                ) {
+                                    SectionRow(
+                                        section,
+                                        pageIndex = pageIndex,
+                                        pageLabels = pageLabels,
+                                        onClick = { onEditSection(sectionIndex) },
+                                        onMoveTo = { toPage -> onMoveSection(sectionIndex, toPage) },
+                                        onDelete = { onChange(page.copy(sections = page.sections.filterIndexed { i, _ -> i != sectionIndex })) },
+                                        dragHandle = if (page.sections.size > 1) {
+                                            { DragHandle(Modifier.draggableHandle()) }
+                                        } else null
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = onAddSection, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.add_section))
+                    }
                 }
             }
         }
     }
-    TextButton(onClick = { onPagesChange(pages + PlacePage()) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Icon(Icons.Default.Add, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(stringResource(R.string.add_page))
+}
+
+/** The place chooser as the shortcut will show it, with the places there are now. Tapping one doesn't open it. */
+@Composable
+private fun PlaceChooserPreview(shortcut: HomeShortcut, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val sources by produceState<PlaceSources?>(null) { value = PlaceSources.load(context) }
+    val loaded = sources ?: return
+    val pages = remember(shortcut, loaded) { resolvePages(shortcut.pages, loaded, shortcut.noDuplicates) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        PlaceChooserContent(
+            title = shortcut.label(context),
+            pages = pages,
+            onPick = { Toast.makeText(context, R.string.preview_pick_note, Toast.LENGTH_SHORT).show() },
+            onClose = onClose
+        )
     }
 }
 

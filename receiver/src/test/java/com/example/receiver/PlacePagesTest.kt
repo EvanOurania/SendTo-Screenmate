@@ -93,6 +93,30 @@ class PlacePagesTest {
     }
 
     @Test
+    fun aSectionMovedToTheEndOfAnotherPage() {
+        val a = PlaceSection("a", source = SectionSource.FAVORITES)
+        val b = PlaceSection("b", source = SectionSource.HISTORY)
+        val c = PlaceSection("c", source = SectionSource.MOST_USED)
+        val pages = listOf(PlacePage("1", sections = listOf(a, b)), PlacePage("2", sections = listOf(c)), PlacePage("3"))
+        assertEquals(
+            listOf(PlacePage("1", sections = listOf(b)), PlacePage("2", sections = listOf(c, a)), PlacePage("3")),
+            pages.withSectionMoved(fromPage = 0, sectionIndex = 0, toPage = 1)
+        )
+        assertEquals(
+            "To an empty page",
+            listOf(PlacePage("1", sections = listOf(a)), PlacePage("2", sections = listOf(c)), PlacePage("3", sections = listOf(b))),
+            pages.withSectionMoved(fromPage = 0, sectionIndex = 1, toPage = 2)
+        )
+    }
+
+    @Test
+    fun movedInAList() {
+        assertEquals(listOf("b", "c", "a"), listOf("a", "b", "c").moved(0, 2))
+        assertEquals(listOf("c", "a", "b"), listOf("a", "b", "c").moved(2, 0))
+        assertEquals(listOf("a", "c", "b"), listOf("a", "b", "c").moved(1, 2))
+    }
+
+    @Test
     fun savedAndReadBack() {
         val shortcut = HomeShortcut(
             "a", "Dove vado?", null,
