@@ -40,11 +40,11 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -70,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -212,6 +213,15 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                     }
                 }
             )
+        },
+        floatingActionButton = {
+            if (shortcut?.kind == ShortcutKind.CHOOSER) {
+                ExtendedFloatingActionButton(
+                    onClick = { showPreview = true },
+                    icon = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
+                    text = { Text(stringResource(R.string.preview)) }
+                )
+            }
         }
     ) { padding ->
         if (shortcut == null) return@Scaffold // Loading
@@ -225,7 +235,8 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
         LazyColumn(
             state = listState,
             modifier = Modifier.padding(padding),
-            contentPadding = PaddingValues(bottom = 32.dp)
+            // Room at the end for the Preview button, so that it doesn't cover the last row
+            contentPadding = PaddingValues(bottom = if (shortcut.kind == ShortcutKind.CHOOSER) 96.dp else 32.dp)
         ) {
             item(key = "name") {
                 Row(
@@ -323,15 +334,6 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.add_page))
-                    }
-                }
-
-                item(key = "preview") {
-                    OutlinedButton(
-                        onClick = { showPreview = true },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    ) {
-                        Text(stringResource(R.string.preview))
                     }
                 }
             }
