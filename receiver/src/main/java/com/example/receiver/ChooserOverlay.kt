@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -54,8 +55,43 @@ object ChooserOverlay {
 
     /** Replaces the chooser being shown, if any. */
     fun show(context: Context, url: String, title: String, options: ChooserOptions = ChooserOptions()) {
-        dismiss()
-        current = OverlayWindow(context.applicationContext, url, title, options).also { it.show() }
+        showWindow(context) { window ->
+            val appContext = context.applicationContext
+            val launcher = NavigatorLauncher(appContext, url, title, window.scope, options.fromReceived, options.navigator)
+            val settings = NavigatorLauncher.loadSettings(appContext, url, options.navigator)
+            if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
+                launcher.open(settings.preferredApp)
+                window.close()
+            } else {
+                window.setContent { ChooserContent(url, title, settings, launcher, onClose = window::close) }
+            }
+        }
+    }
+
+    /**
+     * A shortcut's places to choose from (see [PlaceChooserContent]); the one tapped opens with the
+     * shortcut's [navigator] settings, replacing them with the navigation app chooser if there is one.
+     */
+    fun showPlaces(context: Context, shortcut: HomeShortcut, navigator: NavigatorSettings) {
+        showWindow(context) { window ->
+            val appContext = context.applicationContext
+            val pages = resolvePages(shortcut.pages, PlaceSources.load(appContext), shortcut.noDuplicates)
+            var picked = false
+            window.setContent {
+                PlaceChooserContent(
+                    title = shortcut.label(appContext),
+                    pages = pages,
+                    onPick = { place ->
+                        // Once, also when tapped twice quickly
+                        if (!picked) {
+                            picked = true
+                            show(appContext, place.url, place.title, ChooserOptions(navigator = navigator))
+                        }
+                    },
+                    onClose = window::close
+                )
+            }
+        }
     }
 
     fun dismiss() {
@@ -63,62 +99,58 @@ object ChooserOverlay {
         current = null
     }
 
+    /** Replaces the window being shown, if any, with a new one that [start] fills in or closes. */
+    private fun showWindow(context: Context, start: suspend (OverlayWindow) -> Unit) {
+        dismiss()
+        val window = OverlayWindow(context.applicationContext)
+        current = window
+        window.start()
+        window.scope.launch { start(window) }
+    }
+
     private fun onClosed(window: OverlayWindow) {
         if (current === window) dismiss()
     }
 
-    /** One chooser window. It provides the lifecycle that an activity would give to its Compose UI. */
-    private class OverlayWindow(
-        private val context: Context,
-        private val url: String,
-        private val title: String,
-        private val options: ChooserOptions,
-    ) : LifecycleOwner, SavedStateRegistryOwner {
+    /** One window over the other apps. It provides the lifecycle that an activity would give to its Compose UI. */
+    private class OverlayWindow(private val context: Context) : LifecycleOwner, SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateController = SavedStateRegistryController.create(this)
         override val lifecycle: Lifecycle get() = lifecycleRegistry
         override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        /** Cancelled when the window closes. */
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private val windowManager = context.getSystemService(WindowManager::class.java)
         private var root: FrameLayout? = null
 
-        fun show() {
+        fun start() {
             savedStateController.performRestore(null)
             lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-            val launcher = NavigatorLauncher(context, url, title, scope, options.fromReceived, options.navigator)
+        }
 
-            scope.launch {
-                val settings = NavigatorLauncher.loadSettings(context, url, options.navigator)
-                if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
-                    launcher.open(settings.preferredApp)
-                    onClosed(this@OverlayWindow)
-                    return@launch
-                }
+        fun close() = onClosed(this)
 
-                val composeView = ComposeView(context).apply {
-                    setContent {
-                        ReceiverTheme {
-                            ChooserContent(url, title, settings, launcher, onClose = { onClosed(this@OverlayWindow) })
-                        }
-                    }
-                }
-                root = object : FrameLayout(context) {
-                    // The Back button closes the chooser, as it would close an activity
-                    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                            if (event.action == KeyEvent.ACTION_UP) onClosed(this@OverlayWindow)
-                            return true
-                        }
-                        return super.dispatchKeyEvent(event)
-                    }
-                }.apply {
-                    addView(composeView)
-                    setViewTreeLifecycleOwner(this@OverlayWindow)
-                    setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
-                }
-                windowManager.addView(root, layoutParams())
+        /** Draws [content] over the other apps. */
+        fun setContent(content: @Composable () -> Unit) {
+            val composeView = ComposeView(context).apply {
+                setContent { ReceiverTheme { content() } }
             }
+            root = object : FrameLayout(context) {
+                // The Back button closes the window, as it would close an activity
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                        if (event.action == KeyEvent.ACTION_UP) close()
+                        return true
+                    }
+                    return super.dispatchKeyEvent(event)
+                }
+            }.apply {
+                addView(composeView)
+                setViewTreeLifecycleOwner(this@OverlayWindow)
+                setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
+            }
+            windowManager.addView(root, layoutParams())
         }
 
         fun remove() {

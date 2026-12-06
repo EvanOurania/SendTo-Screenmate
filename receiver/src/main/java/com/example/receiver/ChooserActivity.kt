@@ -55,6 +55,13 @@ class ChooserActivity : ComponentActivity() {
 
     /** A shortcut's places to choose from: the one tapped opens as the shortcut says. */
     private suspend fun showPlaces(shortcut: HomeShortcut, navigator: NavigatorSettings) {
+        if (ChooserOverlay.canShow(this)) {
+            // Over the Home screen, with this activity closed right away: some launchers (HyperOS) blur
+            // and hide the Home screen behind an activity opened from it, even a transparent one
+            ChooserOverlay.showPlaces(this, shortcut, navigator)
+            closeInstant()
+            return
+        }
         val pages = resolvePages(shortcut.pages, PlaceSources.load(this), shortcut.noDuplicates)
         var picked = false
         enableEdgeToEdge() // Keeps the status bar transparent too
