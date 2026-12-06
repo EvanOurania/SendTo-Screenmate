@@ -2,12 +2,14 @@ package com.example.receiver
 
 import android.annotation.SuppressLint
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -51,7 +54,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -314,6 +319,24 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
                 }
             }
         }
+    }
+}
+
+/** Marked as sensitive, so that Android 13+ doesn't show it in its clipboard preview. */
+private fun copySecret(context: Context, text: String) {
+    val clip = ClipData.newPlainText("encryption key", text)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
+}
+
+/** A field's small button that copies its text. */
+@Composable
+private fun CopyButton(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.btn_copy))
     }
 }
 
@@ -696,65 +719,82 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                         SectionHeader(stringResource(R.string.section_pairing))
                         SettingsGroupCard {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                
+                                Button(
+                                    onClick = {
+                                        // Nothing to invalidate yet on first setup: no need to warn
+                                        if (topic.isBlank() && secretKey.isBlank()) generatePairing() else showGenerateDialog = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.generate_topic),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+
+                                TextField(
+                                    value = server,
+                                    onValueChange = {
+                                        server = it
+                                        scope.launch {
+                                            repository.saveNtfyConfig(topic, it)
+                                        }
+                                    },
+                                    label = { Text(stringResource(R.string.ntfy_server_label)) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
                                 TextField(
                                     value = topic,
-                                    onValueChange = { 
+                                    onValueChange = {
                                         topic = it
-                                        scope.launch { 
+                                        scope.launch {
                                             repository.saveNtfyConfig(it, server)
                                         }
                                     },
                                     label = { Text(stringResource(R.string.ntfy_topic_label)) },
+                                    trailingIcon = {
+                                        CopyButton(enabled = topic.isNotBlank()) { copyText(context, topic.trim()) }
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            // Nothing to invalidate yet on first setup: no need to warn
-                                            if (topic.isBlank() && secretKey.isBlank()) generatePairing() else showGenerateDialog = true
-                                        },
-                                        modifier = Modifier.weight(1f).height(64.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.generate_topic),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
-                                    }
-                                    
-                                    // THE FIX STEP 1: Always render the button but keep it disabled if topic is blank.
-                                    // This keeps the Row structure stable and prevents the "jumping" effect.
-                                    Button(
-                                        onClick = {
-                                            if (topic.isNotBlank()) {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                val clip = ClipData.newPlainText("ntfy topic", topic)
-                                                clipboard.setPrimaryClip(clip)
-                                                Toast.makeText(context, R.string.text_copied_toast, Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f).height(64.dp),
-                                        enabled = topic.isNotBlank(),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.topic_copied),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
-                                    }
-                                }
+                                val typedKey = secretKey.filterNot { it.isWhitespace() }
+                                val isKeyInvalid = typedKey.isNotEmpty() && !CryptoManager.isValidKey(typedKey)
+                                TextField(
+                                    value = secretKey,
+                                    onValueChange = {
+                                        secretKey = it
+                                        // Only a key that can decrypt: the listener reconnects with each one saved
+                                        val newKey = it.filterNot { char -> char.isWhitespace() }
+                                        if (newKey.isEmpty() || CryptoManager.isValidKey(newKey)) {
+                                            scope.launch { repository.saveSecretKey(newKey) }
+                                        }
+                                    },
+                                    label = { Text(stringResource(R.string.encryption_key)) },
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                                    isError = isKeyInvalid,
+                                    supportingText = if (isKeyInvalid) {
+                                        { Text(stringResource(R.string.invalid_key)) }
+                                    } else {
+                                        null
+                                    },
+                                    // A password keyboard: no suggestions, and the keyboard doesn't learn the key
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    trailingIcon = {
+                                        CopyButton(enabled = typedKey.isNotEmpty()) { copySecret(context, typedKey) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
 
-                                // The QR code contains the secret key: show it only while pairing a Sender
-                                if (topic.isNotBlank() && secretKey.isNotBlank()) {
+                                // With the key in use, which a key being typed isn't until it's whole. Without
+                                // a key only the server and the topic: the Sender then turns encryption off
+                                if (topic.isNotBlank()) {
                                     if (showQr) {
-                                        val qrContent = "$server|$topic|$secretKey"
+                                        val qrContent = if (savedKey.isNotBlank()) "$server|$topic|$savedKey" else "$server|$topic"
                                         val qrBitmap = remember(qrContent) {
                                             QRCodeGenerator.generate(qrContent, 512)
                                         }
@@ -770,8 +810,8 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                             )
                                             Spacer(modifier = Modifier.height(16.dp))
                                             Text(
-                                                text = stringResource(R.string.qr_instructions),
-                                                style = MaterialTheme.typography.bodyMedium, // Increased size
+                                                text = stringResource(if (savedKey.isNotBlank()) R.string.qr_instructions else R.string.qr_instructions_no_key),
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                             )
                                             TextButton(onClick = { showQr = false }) {
@@ -779,28 +819,19 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                             }
                                         }
                                     } else {
+                                        // Shaped as "Generate Topic and Key"
                                         OutlinedButton(
                                             onClick = { showQr = true },
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                                            shape = RoundedCornerShape(16.dp)
                                         ) {
-                                            Text(stringResource(R.string.show_qr))
+                                            Text(
+                                                text = stringResource(R.string.show_qr),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
                                         }
                                     }
                                 }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                                TextField(
-                                    value = server,
-                                    onValueChange = { 
-                                        server = it
-                                        scope.launch { 
-                                            repository.saveNtfyConfig(topic, it)
-                                        }
-                                    },
-                                    label = { Text(stringResource(R.string.ntfy_server_label)) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                             }
                         }
 
@@ -849,7 +880,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                     Switch(
                                         checked = onlyEncrypted,
                                         // Without a key there is nothing to decrypt with
-                                        enabled = secretKey.isNotBlank(),
+                                        enabled = savedKey.isNotBlank(),
                                         onCheckedChange = {
                                             onlyEncrypted = it
                                             scope.launch { repository.saveOnlyEncrypted(it) }

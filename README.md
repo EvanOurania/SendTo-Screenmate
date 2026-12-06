@@ -60,7 +60,7 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 2. **On the Receiver:**
    - If the **"Enable Overlay"** and **"Disable Battery Optimization"** buttons appear, tap them and grant the permissions. They let the app open links from the background and keep it listening.
    - Tap **"Generate Topic and Key"**. The listener starts by itself (green "Service is running") and the pairing QR code appears.
-3. **On your phone:** open SendTo ScreenMate, go to **Sending Settings**, tap **"Scan Receiver QR"** and point the camera at the QR code. Server, topic and encryption key are filled in automatically.
+3. **On your phone:** open SendTo ScreenMate, go to **Sending Settings**, tap **"Scan Receiver QR"** and point the camera at the QR code. Server, topic and encryption key are filled in automatically. Without a camera, type them as the Receiver shows them.
 4. **Share!** In Google Maps pick a place or a route, tap **Share** and choose **SendTo ScreenMate**.
 
 To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver and scan it from each phone.
@@ -82,7 +82,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 ---
 
 ## 🔒 Privacy & security
-- **End-to-end encryption (AES-256-GCM):** the key is generated on the Receiver and reaches the phone only through the QR code. The ntfy server only ever sees encrypted data.
+- **End-to-end encryption (AES-256-GCM):** the key is generated on the Receiver and reaches the phone through the QR code, or typed by hand: both apps show it in their settings. The ntfy server only ever sees encrypted data.
 - **ntfy.sh is a public server:** whoever knows a topic name can read its (encrypted) messages and publish to it. That's why the Receiver generates a random topic, and why you can turn on *Accept only encrypted messages*.
 - **Encryption can be turned off** in the Sender: links then travel in plain text, readable by anyone who knows the topic.
 - **Delivery confirmations** contain only the id of the received message, nothing about its content.

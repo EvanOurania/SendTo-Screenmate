@@ -15,7 +15,7 @@
     <string name="ntfy_topic_label">Topic</string>
     <string name="ntfy_instructions"><![CDATA[<b>Pairing Steps:</b><br><br>
 1. On the <b>Receiver</b> device, tap <b>\"Generate Topic and Key\"</b> (if you already did, tap <b>\"Show QR code for the Sender\"</b>).<br><br>
-2. On this phone, tap <b>\"Scan Receiver QR\"</b> above and point the camera at the QR code on the Receiver.<br><br>
+2. On this phone, tap <b>\"Scan Receiver QR\"</b> above and point the camera at the QR code on the Receiver. Or type the server, the topic and the key that the Receiver shows in its settings.<br><br>
 3. Done: in Google Maps tap <b>Share</b> on a place or a route and choose <b>SendTo ScreenMate</b>.]]></string>
 
     <string name="sending_progress">Sending…</string>
@@ -29,7 +29,7 @@
     <string name="paste">Paste</string>
     <string name="service_ntfy_default">ntfy.sh (default)</string>
     <string name="invalid_topic_error">Invalid topic: scan the Receiver QR code</string>
-    <string name="missing_key_error">No encryption key: scan the Receiver QR code</string>
+    <string name="missing_key_error">No encryption key: scan the Receiver QR code or enter the key in Settings</string>
     <string name="save_success_ntfy">ntfy config saved!</string>
     <string name="encryption_label">End-to-End Encryption</string>
     <string name="char_limit_label">%1$d / 3000</string>
@@ -38,6 +38,8 @@
     <string name="btn_send">Send Text/Link</string>
     <string name="btn_send_location">Send Address</string>
     <string name="scan_qr">Scan Receiver QR</string>
+    <string name="encryption_key">Encryption key</string>
+    <string name="invalid_key">Not a valid key: check that it\'s all there (44 characters). The one before stays in use.</string>
     <string name="section_input">Input</string>
     <string name="section_service">Service</string>
     <string name="section_configuration">Configuration</string>

@@ -12,7 +12,6 @@
 4. <b>Use:</b> in Google Maps pick a place or a route, tap <b>Share</b> and choose <b>SendTo ScreenMate</b>. It opens here automatically with the navigator chosen in <b>Auto-Open Settings</b>.<br><br>
 To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></string>
     <string name="enable_overlay">Enable Overlay</string>
-    <string name="topic_copied">Copy topic to clipboard</string>
     <string name="text_copied_toast">Copied to clipboard!</string>
     <string name="permissions_required">Permissions Required</string>
     <string name="disable_battery">Disable Battery Optimization</string>
@@ -29,6 +28,7 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="btn_cancel">Cancel</string>
     <string name="btn_confirm">Confirm</string>
     <string name="qr_instructions">Scan this QR code with the Sender app to pair with E2E encryption</string>
+    <string name="qr_instructions_no_key">Scan this QR code with the Sender app to pair. Without an encryption key, links travel unencrypted.</string>
     <string name="notification_title">Listening</string>
     <string name="notification_active">Receiver Active</string>
     <string name="notification_stopping">Stopping service…</string>
@@ -44,6 +44,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="history_untitled">Location/Link</string>
     <string name="show_qr">Show QR code for the Sender</string>
     <string name="hide_qr">Hide QR code</string>
+    <string name="encryption_key">Encryption key</string>
+    <string name="invalid_key">Not a valid key: check that it\'s all there (44 characters). The one before stays in use.</string>
     <string name="notification_message_rejected">Message ignored: wrong encryption key</string>
     <string name="notification_plain_rejected">Message ignored: not encrypted</string>
     <string name="pref_only_encrypted">Accept only encrypted messages</string>

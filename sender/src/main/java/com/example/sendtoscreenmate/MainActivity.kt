@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -37,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -63,7 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -288,6 +292,7 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
     var ntfyServer by remember { mutableStateOf("") }
     var ntfyTopic by remember { mutableStateOf("") }
     var encryptionEnabled by remember { mutableStateOf(true) }
+    var secretKey by remember { mutableStateOf("") }
     
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -299,6 +304,7 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
         macroDroidUrl = repository.webhookUrl.first()
         ntfyServer = repository.ntfyServer.first()
         ntfyTopic = repository.ntfyTopic.first()
+        secretKey = repository.secretKey.first()
     }
     LaunchedEffect(savedEncryptionEnabled) {
         encryptionEnabled = savedEncryptionEnabled
@@ -342,6 +348,48 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
             if (currentService == WebhookRepository.SERVICE_NTFY) {
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val scanPrompt = stringResource(R.string.scan_qr)
+                        val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+                            if (result.contents != null) {
+                                val scannedData = result.contents
+                                if (scannedData.contains("|")) {
+                                    val parts = scannedData.split("|")
+                                    if (parts.size >= 2) {
+                                        val srv = parts[0]; val top = parts[1]
+                                        val key = if (parts.size >= 3) parts[2] else ""
+                                        scope.launch {
+                                            repository.saveNtfyServer(srv); repository.saveNtfyTopic(top)
+                                            repository.saveSecretKey(key); repository.saveEncryptionEnabled(key.isNotBlank())
+                                            ntfyServer = srv; ntfyTopic = top; secretKey = key; encryptionEnabled = key.isNotBlank()
+                                            Toast.makeText(context, R.string.save_success_ntfy, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val options = ScanOptions().apply {
+                                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    setPrompt(scanPrompt)
+                                    setBeepEnabled(false)
+                                    setOrientationLocked(true)
+                                    captureActivity = CaptureActivityPortrait::class.java
+                                }
+                                scannerLauncher.launch(options)
+                            },
+                            // As the Receiver's "Generate Topic and Key"
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.scan_qr),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
                         OutlinedTextField(
                             value = ntfyServer,
                             onValueChange = { 
@@ -362,7 +410,34 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
-                        
+
+                        // As the Receiver shows it in its settings, for a phone that can't scan its QR code
+                        val typedKey = secretKey.filterNot { it.isWhitespace() }
+                        val isKeyInvalid = typedKey.isNotEmpty() && !CryptoManager.isValidKey(typedKey)
+                        OutlinedTextField(
+                            value = secretKey,
+                            onValueChange = {
+                                secretKey = it
+                                // Only a key that can encrypt: until it's whole, the one before stays
+                                val newKey = it.filterNot { char -> char.isWhitespace() }
+                                if (newKey.isEmpty() || CryptoManager.isValidKey(newKey)) {
+                                    scope.launch { repository.saveSecretKey(newKey) }
+                                }
+                            },
+                            label = { Text(stringResource(R.string.encryption_key)) },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                            isError = isKeyInvalid,
+                            supportingText = if (isKeyInvalid) {
+                                { Text(stringResource(R.string.invalid_key)) }
+                            } else {
+                                null
+                            },
+                            // A password keyboard: no suggestions, and the keyboard doesn't learn the key
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -376,43 +451,6 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
                                     scope.launch { repository.saveEncryptionEnabled(it) }
                                 }
                             )
-                        }
-
-                        val scanPrompt = stringResource(R.string.scan_qr)
-                        val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-                            if (result.contents != null) {
-                                val scannedData = result.contents
-                                if (scannedData.contains("|")) {
-                                    val parts = scannedData.split("|")
-                                    if (parts.size >= 2) {
-                                        val srv = parts[0]; val top = parts[1]
-                                        val key = if (parts.size >= 3) parts[2] else ""
-                                        scope.launch {
-                                            repository.saveNtfyServer(srv); repository.saveNtfyTopic(top)
-                                            repository.saveSecretKey(key); repository.saveEncryptionEnabled(key.isNotBlank())
-                                            ntfyServer = srv; ntfyTopic = top; encryptionEnabled = key.isNotBlank()
-                                            Toast.makeText(context, R.string.save_success_ntfy, Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val options = ScanOptions().apply {
-                                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    setPrompt(scanPrompt)
-                                    setBeepEnabled(false)
-                                    setOrientationLocked(true)
-                                    captureActivity = CaptureActivityPortrait::class.java
-                                }
-                                scannerLauncher.launch(options)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                        ) {
-                            Text(stringResource(R.string.scan_qr))
                         }
                     }
                 }

@@ -12,7 +12,6 @@
 4. <b>Uso:</b> in Google Maps scegli un luogo o un percorso, premi <b>Condividi</b> e seleziona <b>SendTo ScreenMate</b>. Qui si aprirà in automatico con il navigatore scelto in <b>Apertura Automatica</b>.<br><br>
 Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sender\"</b>.]]></string>
     <string name="enable_overlay">Attiva Sovrapposizione</string>
-    <string name="topic_copied">Copia topic negli appunti</string>
     <string name="text_copied_toast">Copiato negli appunti!</string>
     <string name="permissions_required">Permessi Necessari</string>
     <string name="disable_battery">Disabilita Ottimizzazione Batteria</string>
@@ -29,6 +28,7 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="btn_cancel">Annulla</string>
     <string name="btn_confirm">Conferma</string>
     <string name="qr_instructions">Scansiona questo QR code con l\'app di invio per l\'accoppiamento E2E</string>
+    <string name="qr_instructions_no_key">Scansiona questo QR code con l\'app di invio per l\'accoppiamento. Senza chiave di cifratura i link viaggiano in chiaro.</string>
     <string name="notification_title">In ascolto</string>
     <string name="notification_active">Ricevitore Attivo</string>
     <string name="notification_stopping">Interruzione servizio…</string>
@@ -44,6 +44,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="history_untitled">Posizione/Link</string>
     <string name="show_qr">Mostra QR code per il Sender</string>
     <string name="hide_qr">Nascondi QR code</string>
+    <string name="encryption_key">Chiave di cifratura</string>
+    <string name="invalid_key">Chiave non valida: controlla che ci sia tutta (44 caratteri). Resta in uso quella di prima.</string>
     <string name="notification_message_rejected">Messaggio ignorato: chiave di cifratura errata</string>
     <string name="notification_plain_rejected">Messaggio ignorato: non cifrato</string>
     <string name="pref_only_encrypted">Accetta solo messaggi cifrati</string>

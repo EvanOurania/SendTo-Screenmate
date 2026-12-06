@@ -26,6 +26,13 @@ object CryptoManager {
         return Base64.encodeToString(key, Base64.NO_WRAP)
     }
 
+    /** Whether [keyB64] is a key as [generateSecretKey] makes it (Base64 of 32 bytes), e.g. one typed by hand. */
+    fun isValidKey(keyB64: String): Boolean = try {
+        Base64.decode(keyB64, Base64.NO_WRAP).size == 32
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+
     fun encrypt(data: String, secretKeyB64: String): String {
         val key = Base64.decode(secretKeyB64, Base64.NO_WRAP)
         val secretKey = SecretKeySpec(key, "AES")
