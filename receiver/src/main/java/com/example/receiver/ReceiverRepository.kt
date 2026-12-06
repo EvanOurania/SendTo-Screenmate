@@ -132,37 +132,17 @@ class ReceiverRepository(val context: Context) {
 
     val autoOpenMapsApp: Flow<String> = context.dataStore.data
         .map { preferences ->
-            (preferences[AUTO_OPEN_MAPS_APP_KEY] ?: DEFAULT_AUTO_OPEN_APP).takeIf { it != LEGACY_APP_OTHER } ?: APP_NONE
+            defaultApp(preferences[AUTO_OPEN_MAPS_APP_KEY])
         }
 
     val autoOpenGeoApp: Flow<String> = context.dataStore.data
         .map { preferences ->
-            (preferences[AUTO_OPEN_GEO_APP_KEY] ?: DEFAULT_AUTO_OPEN_APP).takeIf { it != LEGACY_APP_OTHER } ?: APP_NONE
-        }
-
-    val chooserMapsApps: Flow<Set<String>> = context.dataStore.data
-        .map { preferences ->
-            preferences[CHOOSER_MAPS_APPS_KEY] ?: DEFAULT_CHOOSER_APPS
-        }
-
-    val chooserGeoApps: Flow<Set<String>> = context.dataStore.data
-        .map { preferences ->
-            preferences[CHOOSER_GEO_APPS_KEY] ?: DEFAULT_CHOOSER_APPS
+            defaultApp(preferences[AUTO_OPEN_GEO_APP_KEY])
         }
 
     val shareApps: Flow<Set<String>> = context.dataStore.data
         .map { preferences ->
             preferences[SHARE_APPS_KEY] ?: emptySet()
-        }
-
-    val wazeRouteFirstStop: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[WAZE_ROUTE_FIRST_STOP_KEY] ?: DEFAULT_WAZE_ROUTE_FIRST_STOP
-        }
-
-    val wazeStartNavigation: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[WAZE_START_NAVIGATION_KEY] ?: DEFAULT_WAZE_START_NAVIGATION
         }
 
     val notificationOpensFavorites: Flow<Boolean> = context.dataStore.data
@@ -174,6 +154,34 @@ class ReceiverRepository(val context: Context) {
         .map { preferences ->
             preferences[AUTO_OPEN_DELAY_KEY] ?: DEFAULT_AUTO_OPEN_DELAY
         }
+
+    /** The section "Navigation Apps and Auto-Open" as a whole. */
+    val navigatorSettings: Flow<NavigatorSettings> = context.dataStore.data
+        .map { preferences ->
+            NavigatorSettings(
+                delaySeconds = preferences[AUTO_OPEN_DELAY_KEY] ?: DEFAULT_AUTO_OPEN_DELAY,
+                mapsApps = preferences[CHOOSER_MAPS_APPS_KEY] ?: DEFAULT_CHOOSER_APPS,
+                mapsDefaultApp = defaultApp(preferences[AUTO_OPEN_MAPS_APP_KEY]),
+                geoApps = preferences[CHOOSER_GEO_APPS_KEY] ?: DEFAULT_CHOOSER_APPS,
+                geoDefaultApp = defaultApp(preferences[AUTO_OPEN_GEO_APP_KEY]),
+                wazeStartNavigation = preferences[WAZE_START_NAVIGATION_KEY] ?: DEFAULT_WAZE_START_NAVIGATION,
+                wazeRouteFirstStop = preferences[WAZE_ROUTE_FIRST_STOP_KEY] ?: DEFAULT_WAZE_ROUTE_FIRST_STOP,
+            )
+        }
+
+    suspend fun saveNavigatorSettings(settings: NavigatorSettings) {
+        context.dataStore.edit { preferences ->
+            preferences[AUTO_OPEN_DELAY_KEY] = settings.delaySeconds
+            preferences[CHOOSER_MAPS_APPS_KEY] = settings.mapsApps
+            preferences[AUTO_OPEN_MAPS_APP_KEY] = settings.mapsDefaultApp
+            preferences[CHOOSER_GEO_APPS_KEY] = settings.geoApps
+            preferences[AUTO_OPEN_GEO_APP_KEY] = settings.geoDefaultApp
+            preferences[WAZE_START_NAVIGATION_KEY] = settings.wazeStartNavigation
+            preferences[WAZE_ROUTE_FIRST_STOP_KEY] = settings.wazeRouteFirstStop
+        }
+    }
+
+    private fun defaultApp(saved: String?): String = (saved ?: DEFAULT_AUTO_OPEN_APP).takeIf { it != LEGACY_APP_OTHER } ?: APP_NONE
 
     suspend fun saveNtfyConfig(topic: String, server: String) {
         context.dataStore.edit { preferences ->
@@ -230,30 +238,6 @@ class ReceiverRepository(val context: Context) {
         }
     }
 
-    suspend fun saveAutoOpenMapsApp(app: String) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTO_OPEN_MAPS_APP_KEY] = app
-        }
-    }
-
-    suspend fun saveAutoOpenGeoApp(app: String) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTO_OPEN_GEO_APP_KEY] = app
-        }
-    }
-
-    suspend fun saveChooserMapsApps(apps: Set<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[CHOOSER_MAPS_APPS_KEY] = apps
-        }
-    }
-
-    suspend fun saveChooserGeoApps(apps: Set<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[CHOOSER_GEO_APPS_KEY] = apps
-        }
-    }
-
     suspend fun addShareApp(packageName: String) {
         context.dataStore.edit { preferences ->
             preferences[SHARE_APPS_KEY] = (preferences[SHARE_APPS_KEY] ?: emptySet()) + packageName
@@ -273,27 +257,9 @@ class ReceiverRepository(val context: Context) {
         }
     }
 
-    suspend fun saveWazeRouteFirstStop(firstStop: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[WAZE_ROUTE_FIRST_STOP_KEY] = firstStop
-        }
-    }
-
-    suspend fun saveWazeStartNavigation(startNavigation: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[WAZE_START_NAVIGATION_KEY] = startNavigation
-        }
-    }
-
     suspend fun saveNotificationOpensFavorites(opensFavorites: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[NOTIFICATION_OPENS_FAVORITES_KEY] = opensFavorites
-        }
-    }
-
-    suspend fun saveAutoOpenDelay(seconds: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[AUTO_OPEN_DELAY_KEY] = seconds
         }
     }
 }

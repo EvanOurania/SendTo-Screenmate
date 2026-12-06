@@ -421,7 +421,7 @@ class NtfyListenerService : Service() {
      */
     private fun showChooser(url: String, title: String) {
         serviceScope.launch(Dispatchers.Main) {
-            ChooserOverlay.open(this@NtfyListenerService, url, title, fromReceived = true)
+            ChooserOverlay.open(this@NtfyListenerService, url, title, ChooserOptions(fromReceived = true))
         }
     }
 

@@ -71,7 +71,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -436,13 +435,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedShowStop by repository.showStopButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON)
     val savedShowReopen by repository.showReopenButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON)
     val savedNotificationOpensFavorites by repository.notificationOpensFavorites.collectAsState(initial = ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES)
-    val savedAutoOpenMapsApp by repository.autoOpenMapsApp.collectAsState(initial = ReceiverRepository.DEFAULT_AUTO_OPEN_APP)
-    val savedAutoOpenGeoApp by repository.autoOpenGeoApp.collectAsState(initial = ReceiverRepository.DEFAULT_AUTO_OPEN_APP)
-    val savedChooserMapsApps by repository.chooserMapsApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
-    val savedChooserGeoApps by repository.chooserGeoApps.collectAsState(initial = ReceiverRepository.DEFAULT_CHOOSER_APPS)
-    val shareApps by repository.shareApps.collectAsState(initial = emptySet())
-    val savedWazeRouteFirstStop by repository.wazeRouteFirstStop.collectAsState(initial = ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP)
-    val savedWazeStartNavigation by repository.wazeStartNavigation.collectAsState(initial = ReceiverRepository.DEFAULT_WAZE_START_NAVIGATION)
+    val savedNavigatorSettings by repository.navigatorSettings.collectAsState(initial = NavigatorSettings())
     
     var textFieldsLoaded by remember { mutableStateOf(false) }
 
@@ -454,7 +447,6 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedTopic = savedTopicNullable ?: ""
     val savedServer = savedServerNullable ?: "https://ntfy.sh"
     val savedKey = savedKeyNullable ?: ""
-    val savedAutoOpenDelay = savedAutoOpenDelayNullable ?: ReceiverRepository.DEFAULT_AUTO_OPEN_DELAY
 
     var topic by remember { mutableStateOf("") }
     var server by remember { mutableStateOf("") }
@@ -465,20 +457,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     var showStopButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON) }
     var showReopenButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON) }
     var notificationOpensFavorites by remember { mutableStateOf(ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES) }
-    var autoOpenMapsApp by remember { mutableStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_APP) }
-    var autoOpenGeoApp by remember { mutableStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_APP) }
-    var chooserMapsApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
-    var chooserGeoApps by remember { mutableStateOf(ReceiverRepository.DEFAULT_CHOOSER_APPS) }
-    var wazeRouteFirstStop by remember { mutableStateOf(ReceiverRepository.DEFAULT_WAZE_ROUTE_FIRST_STOP) }
-    var wazeStartNavigation by remember { mutableStateOf(ReceiverRepository.DEFAULT_WAZE_START_NAVIGATION) }
-    // The apps besides Google Maps and Waze that can open each kind of location
-    val otherMapsApps by produceState(emptyList<OtherApp>()) {
-        value = NavigatorLauncher.findOtherApps(context, NavigatorLauncher.GOOGLE_MAPS_SAMPLE_LINKS)
-    }
-    val otherGeoApps by produceState(emptyList<OtherApp>()) {
-        value = NavigatorLauncher.findOtherApps(context, listOf(NavigatorLauncher.GEO_SAMPLE_LINK))
-    }
-    var autoOpenDelay by remember { mutableIntStateOf(ReceiverRepository.DEFAULT_AUTO_OPEN_DELAY) }
+    var navigatorSettings by remember { mutableStateOf(NavigatorSettings()) }
     
     // Fill the text fields from storage only once: re-filling them after every save would
     // overwrite what the user is still typing (lost characters, jumping cursor)
@@ -497,13 +476,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     LaunchedEffect(savedShowStop) { showStopButton = savedShowStop }
     LaunchedEffect(savedShowReopen) { showReopenButton = savedShowReopen }
     LaunchedEffect(savedNotificationOpensFavorites) { notificationOpensFavorites = savedNotificationOpensFavorites }
-    LaunchedEffect(savedAutoOpenMapsApp) { autoOpenMapsApp = savedAutoOpenMapsApp }
-    LaunchedEffect(savedAutoOpenGeoApp) { autoOpenGeoApp = savedAutoOpenGeoApp }
-    LaunchedEffect(savedChooserMapsApps) { chooserMapsApps = savedChooserMapsApps }
-    LaunchedEffect(savedChooserGeoApps) { chooserGeoApps = savedChooserGeoApps }
-    LaunchedEffect(savedWazeRouteFirstStop) { wazeRouteFirstStop = savedWazeRouteFirstStop }
-    LaunchedEffect(savedWazeStartNavigation) { wazeStartNavigation = savedWazeStartNavigation }
-    LaunchedEffect(savedAutoOpenDelay) { autoOpenDelay = savedAutoOpenDelay }
+    LaunchedEffect(savedNavigatorSettings) { navigatorSettings = savedNavigatorSettings }
 
     var showQr by remember { mutableStateOf(false) }
 
@@ -831,97 +804,13 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                         // Section: Auto-Open
                         SectionHeader(stringResource(R.string.section_auto_open))
                         SettingsGroupCard {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                
-                                Text(stringResource(R.string.auto_open_delay_label, autoOpenDelay), style = MaterialTheme.typography.bodyLarge)
-                                Slider(
-                                    value = autoOpenDelay.toFloat(),
-                                    onValueChange = { autoOpenDelay = it.roundToInt() },
-                                    // Save once when the finger is lifted, not on every drag movement
-                                    onValueChangeFinished = {
-                                        scope.launch { repository.saveAutoOpenDelay(autoOpenDelay) }
-                                    },
-                                    valueRange = 0f..30f,
-                                    steps = 29 // 29 stops between the ends = one per second
-                                )
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                                Text(stringResource(R.string.auto_open_maps_label), style = MaterialTheme.typography.titleSmall)
-                                ChooserAppsSelector(
-                                    shownApps = chooserMapsApps,
-                                    defaultApp = autoOpenMapsApp,
-                                    otherApps = otherMapsApps,
-                                    shareApps = shareApps,
-                                    onAddShareApp = { scope.launch { repository.addShareApp(it) } },
-                                    onRemoveShareApp = { scope.launch { repository.removeShareApp(it) } },
-                                    onShownAppsChange = {
-                                        chooserMapsApps = it
-                                        scope.launch { repository.saveChooserMapsApps(it) }
-                                    },
-                                    onDefaultAppChange = {
-                                        autoOpenMapsApp = it
-                                        scope.launch { repository.saveAutoOpenMapsApp(it) }
-                                    }
-                                )
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                                Text(stringResource(R.string.auto_open_geo_label), style = MaterialTheme.typography.titleSmall)
-                                ChooserAppsSelector(
-                                    shownApps = chooserGeoApps,
-                                    defaultApp = autoOpenGeoApp,
-                                    otherApps = otherGeoApps,
-                                    shareApps = shareApps,
-                                    onAddShareApp = { scope.launch { repository.addShareApp(it) } },
-                                    onRemoveShareApp = { scope.launch { repository.removeShareApp(it) } },
-                                    onShownAppsChange = {
-                                        chooserGeoApps = it
-                                        scope.launch { repository.saveChooserGeoApps(it) }
-                                    },
-                                    onDefaultAppChange = {
-                                        autoOpenGeoApp = it
-                                        scope.launch { repository.saveAutoOpenGeoApp(it) }
-                                    }
-                                )
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                                // Waze only: its link is built here, while Google Maps and the other apps get
-                                // the link as it is, with routes whole
-                                Text(stringResource(R.string.app_waze), style = MaterialTheme.typography.titleSmall)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                                        Text(stringResource(R.string.waze_start_navigation), style = MaterialTheme.typography.bodyLarge)
-                                        Text(stringResource(R.string.waze_start_navigation_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    Switch(
-                                        checked = wazeStartNavigation,
-                                        onCheckedChange = {
-                                            wazeStartNavigation = it
-                                            scope.launch { repository.saveWazeStartNavigation(it) }
-                                        }
-                                    )
+                            NavigatorSettingsEditor(
+                                settings = navigatorSettings,
+                                onChange = {
+                                    navigatorSettings = it
+                                    scope.launch { repository.saveNavigatorSettings(it) }
                                 }
-                                // Routes come only as Google Maps links
-                                Text(stringResource(R.string.waze_route_label), style = MaterialTheme.typography.bodyLarge)
-                                Column {
-                                    for (firstStop in listOf(false, true)) {
-                                        RadioRow(
-                                            label = stringResource(if (firstStop) R.string.waze_route_first_stop else R.string.waze_route_destination),
-                                            selected = wazeRouteFirstStop == firstStop,
-                                            onClick = {
-                                                wazeRouteFirstStop = firstStop
-                                                scope.launch { repository.saveWazeRouteFirstStop(firstStop) }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
+                            )
                         }
 
                         // Section: General

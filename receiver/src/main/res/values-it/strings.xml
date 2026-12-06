@@ -95,6 +95,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="on_home_screen">Sulla Home</string>
     <string name="put_on_home_screen">Metti sulla Home</string>
     <string name="shortcut_navigates_to">Naviga verso %1$s</string>
+    <string name="shortcut_apps_as_settings">App come nelle impostazioni</string>
+    <string name="shortcut_apps_custom">App solo per questo shortcut</string>
     <string name="shortcut_deleted">Shortcut eliminato</string>
     <string name="shortcut_disabled_message">Questo shortcut è stato eliminato in %1$s</string>
     <string name="shortcut_not_found">Questo shortcut non esiste più</string>

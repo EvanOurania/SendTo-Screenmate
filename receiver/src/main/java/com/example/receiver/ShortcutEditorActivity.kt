@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,10 +26,12 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,6 +96,8 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
         original = loaded
         draft = loaded
     }
+    // A shortcut's own settings start from those of the app
+    val appNavigatorSettings by remember { ReceiverRepository(context).navigatorSettings }.collectAsState(initial = NavigatorSettings())
     var showDestinationPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
@@ -159,6 +167,40 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
             SettingsGroupCard {
                 DestinationRow(shortcut.destination, onChoose = { showDestinationPicker = true })
             }
+
+            SectionHeader(stringResource(R.string.section_auto_open))
+            SettingsGroupCard {
+                Column {
+                    // Its own, also with the apps of the settings
+                    DelaySlider(
+                        seconds = shortcut.delaySeconds,
+                        onChange = { seconds -> draft = draft?.copy(delaySeconds = seconds) },
+                        modifier = Modifier.padding(16.dp)
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        ChoiceRow(
+                            label = stringResource(R.string.shortcut_apps_as_settings),
+                            selected = shortcut.navigator == null,
+                            onClick = { draft = shortcut.copy(navigator = null) }
+                        )
+                        ChoiceRow(
+                            label = stringResource(R.string.shortcut_apps_custom),
+                            selected = shortcut.navigator != null,
+                            onClick = { if (shortcut.navigator == null) draft = shortcut.copy(navigator = appNavigatorSettings) }
+                        )
+                    }
+                    val navigator = shortcut.navigator
+                    if (navigator != null) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+                        NavigatorSettingsEditor(
+                            settings = navigator,
+                            onChange = { changed -> draft = draft?.copy(navigator = changed) },
+                            showDelay = false // The shortcut's own, above
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -173,6 +215,22 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                 TextButton(onClick = { showDiscardDialog = false }) { Text(stringResource(R.string.keep_editing)) }
             }
         )
+    }
+}
+
+/** A radio button with its label. */
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
     }
 }
 

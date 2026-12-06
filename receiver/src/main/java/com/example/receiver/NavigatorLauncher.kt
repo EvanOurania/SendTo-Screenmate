@@ -33,7 +33,7 @@ class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
  * Opens a location link in the navigator apps. Shared by [ChooserOverlay] and [ChooserActivity].
  * [context] may be the application context: activities are started as new tasks.
  * Each opening is counted for the shortcuts (see [DestinationStatsRepository]); [fromReceived]: the link
- * has just arrived, and was counted as received.
+ * has just arrived, and was counted as received. [navigator]: a shortcut's own settings, instead of the app's.
  */
 class NavigatorLauncher(
     private val context: Context,
@@ -41,6 +41,7 @@ class NavigatorLauncher(
     private val title: String,
     scope: CoroutineScope,
     private val fromReceived: Boolean = false,
+    private val navigator: NavigatorSettings? = null,
 ) {
     // Expanded in the background right away (a short link needs the network), so the navigator
     // opens without delay when the countdown ends or it's tapped
@@ -75,10 +76,9 @@ class NavigatorLauncher(
     suspend fun hasStopsBeforeDestination(): Boolean = MapsUtils.hasStopsBeforeDestination(fullUrl.await())
 
     suspend fun openInWaze() {
-        val repository = ReceiverRepository(context)
-        val firstStop = repository.wazeRouteFirstStop.first()
-        val navigate = repository.wazeStartNavigation.first()
-        openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title, firstStop, navigate), WAZE_PACKAGE)
+        val settings = navigator ?: ReceiverRepository(context).navigatorSettings.first()
+        val uri = MapsUtils.getWazeUri(url, fullUrl.await(), title, settings.wazeRouteFirstStop, settings.wazeStartNavigation)
+        openWithPackage(uri, WAZE_PACKAGE)
         recordOpen()
     }
 
@@ -205,15 +205,8 @@ class NavigatorLauncher(
             return OtherApp(info.packageName, packageManager.getApplicationLabel(info).toString(), icon)
         }
 
-        suspend fun loadSettings(context: Context, url: String): AutoOpenSettings {
-            val repository = ReceiverRepository(context)
-            val delay = repository.autoOpenDelay.first()
-            val wazeRouteFirstStop = repository.wazeRouteFirstStop.first()
-            return if (MapsUtils.isGoogleMapsLink(url)) {
-                AutoOpenSettings(repository.autoOpenMapsApp.first(), delay, repository.chooserMapsApps.first(), wazeRouteFirstStop)
-            } else {
-                AutoOpenSettings(repository.autoOpenGeoApp.first(), delay, repository.chooserGeoApps.first(), wazeRouteFirstStop)
-            }
-        }
+        /** [navigator]: a shortcut's own settings, instead of the app's. */
+        suspend fun loadSettings(context: Context, url: String, navigator: NavigatorSettings? = null): AutoOpenSettings =
+            (navigator ?: ReceiverRepository(context).navigatorSettings.first()).forUrl(url)
     }
 }

@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.example.receiver.ui.theme.ReceiverTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -18,17 +19,9 @@ import kotlinx.coroutines.launch
  */
 class ChooserActivity : ComponentActivity() {
 
-    companion object {
-        /** The link has just arrived (see [NavigatorLauncher]). */
-        const val EXTRA_FROM_RECEIVED = "fromReceived"
-    }
-
-    private var fromReceived = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        fromReceived = intent.getBooleanExtra(EXTRA_FROM_RECEIVED, false)
         val shortcutId = intent.getStringExtra(HomeShortcuts.EXTRA_SHORTCUT_ID)
         val url = intent.getStringExtra("url") ?: ""
         val title = intent.getStringExtra("title") ?: ""
@@ -36,8 +29,11 @@ class ChooserActivity : ComponentActivity() {
         when {
             shortcutId != null -> openShortcut(shortcutId)
             url.isBlank() -> finish()
-            intent.getBooleanExtra(HomeShortcuts.EXTRA_FROM_SHORTCUT, false) -> navigateRightAway(url, title)
-            else -> showChooser(url, title)
+            intent.getBooleanExtra(HomeShortcuts.EXTRA_FROM_SHORTCUT, false) -> lifecycleScope.launch {
+                // As the shortcuts in the Shortcuts screen with no delay
+                open(url, title, appNavigatorSettings().copy(delaySeconds = 0))
+            }
+            else -> showChooser(url, title, ChooserOptions.from(intent))
         }
     }
 
@@ -46,41 +42,42 @@ class ChooserActivity : ComponentActivity() {
         lifecycleScope.launch {
             val shortcut = ShortcutsRepository(this@ChooserActivity).get(id)
             val destination = shortcut?.destination
-            when {
-                shortcut == null || destination == null -> {
-                    Toast.makeText(this@ChooserActivity, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
-                    closeInstant()
-                }
-                shortcut.navigateRightAway -> navigateRightAway(destination.url, destination.title)
-                else -> showChooser(destination.url, destination.title)
-            }
-        }
-    }
-
-    /** The app set to open by itself navigates, without the countdown. With "ask every time" the chooser is shown. */
-    private fun navigateRightAway(url: String, title: String) {
-        lifecycleScope.launch {
-            val app = NavigatorLauncher.loadSettings(this@ChooserActivity, url).preferredApp
-            if (app == ReceiverRepository.APP_NONE) {
-                showChooser(url, title)
-            } else {
-                NavigatorLauncher(this@ChooserActivity, url, title, lifecycleScope).open(app)
+            if (shortcut == null || destination == null) {
+                Toast.makeText(this@ChooserActivity, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
                 closeInstant()
+            } else {
+                open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
             }
         }
     }
 
-    private fun showChooser(url: String, title: String) {
+    private suspend fun appNavigatorSettings() = ReceiverRepository(this).navigatorSettings.first()
+
+    /**
+     * For a shortcut, with its [navigator] settings: as a link that arrives, but with the default app
+     * opened from here when there's no delay, without drawing the chooser over the other apps.
+     */
+    private suspend fun open(url: String, title: String, navigator: NavigatorSettings) {
+        val settings = navigator.forUrl(url)
+        if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
+            NavigatorLauncher(this, url, title, lifecycleScope, navigator = navigator).open(settings.preferredApp)
+            closeInstant()
+        } else {
+            showChooser(url, title, ChooserOptions(navigator = navigator))
+        }
+    }
+
+    private fun showChooser(url: String, title: String, options: ChooserOptions) {
         if (ChooserOverlay.canShow(this)) {
-            ChooserOverlay.show(this, url, title, fromReceived)
+            ChooserOverlay.show(this, url, title, options)
             closeInstant()
             return
         }
 
         enableEdgeToEdge() // Keeps the status bar transparent too
-        val launcher = NavigatorLauncher(this, url, title, lifecycleScope, fromReceived)
+        val launcher = NavigatorLauncher(this, url, title, lifecycleScope, options.fromReceived, options.navigator)
         lifecycleScope.launch {
-            val settings = NavigatorLauncher.loadSettings(this@ChooserActivity, url)
+            val settings = NavigatorLauncher.loadSettings(this@ChooserActivity, url, options.navigator)
             if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
                 launcher.open(settings.preferredApp)
                 closeInstant()

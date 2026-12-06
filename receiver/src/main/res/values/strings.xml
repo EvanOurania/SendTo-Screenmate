@@ -95,6 +95,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="on_home_screen">On Home screen</string>
     <string name="put_on_home_screen">Put on Home screen</string>
     <string name="shortcut_navigates_to">Navigates to %1$s</string>
+    <string name="shortcut_apps_as_settings">Apps as in the settings</string>
+    <string name="shortcut_apps_custom">Apps only for this shortcut</string>
     <string name="shortcut_deleted">Shortcut deleted</string>
     <string name="shortcut_disabled_message">This shortcut was deleted in %1$s</string>
     <string name="shortcut_not_found">This shortcut no longer exists</string>

@@ -37,28 +37,25 @@ object ChooserOverlay {
 
     fun canShow(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    /**
-     * Shows the chooser over the other apps, or as [ChooserActivity] without the overlay permission.
-     * [fromReceived]: the link has just arrived (see [NavigatorLauncher]).
-     */
-    fun open(context: Context, url: String, title: String, fromReceived: Boolean = false) {
+    /** Shows the chooser over the other apps, or as [ChooserActivity] without the overlay permission. */
+    fun open(context: Context, url: String, title: String, options: ChooserOptions = ChooserOptions()) {
         if (canShow(context)) {
-            show(context, url, title, fromReceived)
+            show(context, url, title, options)
         } else {
             val intent = Intent(context, ChooserActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra("url", url)
                 putExtra("title", title)
-                putExtra(ChooserActivity.EXTRA_FROM_RECEIVED, fromReceived)
+                options.putIn(this)
             }
             context.startActivity(intent)
         }
     }
 
     /** Replaces the chooser being shown, if any. */
-    fun show(context: Context, url: String, title: String, fromReceived: Boolean = false) {
+    fun show(context: Context, url: String, title: String, options: ChooserOptions = ChooserOptions()) {
         dismiss()
-        current = OverlayWindow(context.applicationContext, url, title, fromReceived).also { it.show() }
+        current = OverlayWindow(context.applicationContext, url, title, options).also { it.show() }
     }
 
     fun dismiss() {
@@ -75,7 +72,7 @@ object ChooserOverlay {
         private val context: Context,
         private val url: String,
         private val title: String,
-        private val fromReceived: Boolean,
+        private val options: ChooserOptions,
     ) : LifecycleOwner, SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateController = SavedStateRegistryController.create(this)
@@ -89,10 +86,10 @@ object ChooserOverlay {
         fun show() {
             savedStateController.performRestore(null)
             lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-            val launcher = NavigatorLauncher(context, url, title, scope, fromReceived)
+            val launcher = NavigatorLauncher(context, url, title, scope, options.fromReceived, options.navigator)
 
             scope.launch {
-                val settings = NavigatorLauncher.loadSettings(context, url)
+                val settings = NavigatorLauncher.loadSettings(context, url, options.navigator)
                 if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
                     launcher.open(settings.preferredApp)
                     onClosed(this@OverlayWindow)
