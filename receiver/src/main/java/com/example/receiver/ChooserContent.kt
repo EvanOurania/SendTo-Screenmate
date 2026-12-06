@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -165,9 +166,9 @@ fun ChooserContent(
                         if (isAutoOpenEnabled && timeLeft > 0) {
                             Text(
                                 text = if (preferredApp == ReceiverRepository.APP_COPY) {
-                                    stringResource(R.string.auto_copying_msg, timeLeft)
+                                    pluralStringResource(R.plurals.auto_copying_msg, timeLeft, timeLeft)
                                 } else {
-                                    stringResource(R.string.auto_opening_msg, timeLeft)
+                                    pluralStringResource(R.plurals.auto_opening_msg, timeLeft, timeLeft)
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary

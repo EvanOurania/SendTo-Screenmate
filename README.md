@@ -44,7 +44,8 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 - **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. On wide screens the favorites and the history are side by side.
 - **Home screen shortcuts** (Android 8+), made in the **Shortcuts** screen, or with a long press on a favorite or a history entry and *Add to Home screen*:
   - **To a place:** from the favorites, the history or typed (address, coordinates or link).
-  - **To a choice of places,** on one or more pages: swipe from one to the next, or see them side by side on wide screens. Each page has sections, with an optional title. A section shows places you pick, the favorites, the pinned favorites, the recently opened, the history or the most used (received or opened most often): all of them or the first few. The history can be shown without duplicates, and so can the whole shortcut.
+  - **To a choice of places,** on one or more pages: swipe from one to the next, or see them side by side on wide screens. Each page has sections, with an optional title. A section shows places you pick, the favorites, the pinned favorites, the recently opened, the history or the most used (received or opened most often): all of them or the first few. The history can be shown without duplicates, and so can the whole shortcut. In the editor, drag pages and sections into order, move a section to another page from its menu, and *Preview* the choice before saving.
+  - **Its own icon:** one of 50 symbols, or up to 4 letters or emoji, on a color of your choice or of the phone's theme (Android 12+), or the middle of a photo from the gallery. Icons in the theme's colors follow it when it changes, the next time the app opens.
   - **Its own delay**, as in the settings: with the default 0 the place opens right away in the app set to open by itself (with *Ask Every Time*, the navigation app chooser shows up); otherwise the chooser counts down. It uses the navigation apps and Waze options of the settings, or its own.
   - The Shortcuts screen lists them all, shows which are on the Home screen and puts back the ones taken off it. Tap one to edit it, swipe it to the right to delete it (its icon on the Home screen is greyed out). Renaming a favorite renames it in the shortcuts too.
 - **Notification** with *Restart* and *Reopen last link* buttons.
@@ -94,6 +95,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **"Sent, but the Receiver didn't confirm":** the Receiver is off, offline or its service is stopped. It will get the link when it's back online.
 - **Links arrive but don't open by themselves:** on the Receiver, grant *Display over other apps* ("Enable Overlay").
 - **The Receiver stops listening after a while:** disable battery optimization for it. Some manufacturers add their own background limits: see [dontkillmyapp.com](https://dontkillmyapp.com).
+- **A shortcut doesn't appear on the Home screen (Xiaomi):** in the Receiver's app settings, under *Other permissions*, allow *Home screen shortcuts*.
 - **"Invalid topic" or "No encryption key" on the phone, or "Message ignored: wrong encryption key" on the Receiver:** scan the Receiver's QR code again.
 
 ---
@@ -105,6 +107,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
   - The Sender publishes `{"url": ..., "title": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on.
   - The Receiver streams `https://<server>/<topic>/json` and resumes after a disconnection with `since=<last message id>`.
   - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
+- **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
 - **Build:** `./gradlew assembleDebug`
 - **Tests and lint:** `./gradlew testDebugUnitTest lintDebug`
 

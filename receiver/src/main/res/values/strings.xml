@@ -202,9 +202,18 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="waze_to_destination">To the final destination</string>
     <string name="waze_to_first_stop">To the first stop</string>
     <string name="auto_open_geo_label">For generic addresses/coords:</string>
-    <string name="auto_open_delay_label">Delay: %1$d seconds (0 = instant)</string>
-    <string name="auto_opening_msg">Auto-opening in %1$d seconds…</string>
-    <string name="auto_copying_msg">Auto-copying in %1$d seconds…</string>
+    <plurals name="auto_open_delay_label">
+        <item quantity="one">Delay: %1$d second (0 = instant)</item>
+        <item quantity="other">Delay: %1$d seconds (0 = instant)</item>
+    </plurals>
+    <plurals name="auto_opening_msg">
+        <item quantity="one">Auto-opening in %1$d second…</item>
+        <item quantity="other">Auto-opening in %1$d seconds…</item>
+    </plurals>
+    <plurals name="auto_copying_msg">
+        <item quantity="one">Auto-copying in %1$d second…</item>
+        <item quantity="other">Auto-copying in %1$d seconds…</item>
+    </plurals>
     <string name="pin_warning_msg">Warning: This generic pin might not resolve correctly in Waze.</string>
     <string name="app_none">Ask Every Time (None)</string>
 

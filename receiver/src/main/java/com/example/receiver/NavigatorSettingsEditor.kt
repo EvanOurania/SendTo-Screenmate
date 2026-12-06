@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -135,7 +136,7 @@ fun NavigatorSettingsEditor(
 fun DelaySlider(seconds: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     var delay by remember(seconds) { mutableIntStateOf(seconds) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.auto_open_delay_label, delay), style = MaterialTheme.typography.bodyLarge)
+        Text(pluralStringResource(R.plurals.auto_open_delay_label, delay, delay), style = MaterialTheme.typography.bodyLarge)
         Slider(
             value = delay.toFloat(),
             onValueChange = { delay = it.roundToInt() },
