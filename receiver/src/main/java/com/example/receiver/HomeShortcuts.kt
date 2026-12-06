@@ -7,45 +7,111 @@ import android.widget.Toast
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 /**
- * Shortcuts on the Home screen that navigate to a place: long-pressing a favorite or a history entry
- * adds one. Tapping it opens [ChooserActivity], which goes straight to the app set to open by itself.
+ * The [HomeShortcut]s on the Home screen. Tapping one opens [ChooserActivity] with its id, which reads
+ * what to do from [ShortcutsRepository], so that editing a shortcut changes the one on the Home screen.
  *
  * Android 8+ only: Android 7 launchers would need the INSTALL_SHORTCUT permission and an exported
  * [ChooserActivity], which other apps could then start with any link.
  */
 object HomeShortcuts {
 
+    const val EXTRA_SHORTCUT_ID = "shortcutId"
+    /** In the shortcuts added before the Shortcuts screen existed, which had the link in their intent. */
     const val EXTRA_FROM_SHORTCUT = "fromShortcut"
 
-    /** Asks the launcher to add the shortcut: it shows its own confirmation. */
-    fun requestPin(context: Context, url: String, title: String) {
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+    private const val EXTRA_URL = "url"
+    private const val EXTRA_TITLE = "title"
+
+    fun isPinSupported(context: Context): Boolean = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
+
+    /** Asks the launcher to add it: it shows its own confirmation. */
+    fun requestPin(context: Context, shortcut: HomeShortcut) {
+        if (!isPinSupported(context)) {
             Toast.makeText(context, R.string.home_shortcut_unsupported, Toast.LENGTH_LONG).show()
             return
         }
-        ShortcutManagerCompat.requestPinShortcut(context, build(context, url, title), null)
+        ShortcutManagerCompat.requestPinShortcut(context, build(context, shortcut), null)
     }
 
-    /** After a favorite is renamed: the shortcut of the same link takes the new name, if there is one. */
-    fun updateTitle(context: Context, url: String, title: String) {
+    /** After it's edited: the one on the Home screen changes too, if it's there. */
+    fun update(context: Context, shortcut: HomeShortcut) = update(context, listOf(shortcut))
+
+    private fun update(context: Context, shortcuts: List<HomeShortcut>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || shortcuts.isEmpty()) return
+        ShortcutManagerCompat.updateShortcuts(context, shortcuts.map { build(context, it) })
+    }
+
+    /** The ids of the shortcuts on the Home screen, except the deleted ones (see [disable]). */
+    fun pinnedIds(context: Context): Set<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptySet()
+        return ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .filter { it.isEnabled }
+            .map { it.id }
+            .toSet()
+    }
+
+    /** Deleted from the Shortcuts screen: its icon stays on the Home screen, since an app can't remove it, but greyed out. */
+    fun disable(context: Context, id: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        ShortcutManagerCompat.updateShortcuts(context, listOf(build(context, url, title)))
+        val message = context.getString(R.string.shortcut_disabled_message, context.getString(R.string.app_name))
+        ShortcutManagerCompat.disableShortcuts(context, listOf(id), message)
     }
 
-    private fun build(context: Context, url: String, title: String): ShortcutInfoCompat {
-        val label = title.ifBlank { context.getString(R.string.history_untitled) }
+    /** Its deletion undone (see [disable]). */
+    fun enable(context: Context, shortcut: HomeShortcut) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        ShortcutManagerCompat.enableShortcuts(context, listOf(build(context, shortcut)))
+    }
+
+    /** "Add to Home screen" on a favorite or a history entry: the place's shortcut, made the first time. */
+    suspend fun addForPlace(context: Context, url: String, title: String) {
+        if (!isPinSupported(context)) {
+            Toast.makeText(context, R.string.home_shortcut_unsupported, Toast.LENGTH_LONG).show()
+            return
+        }
+        val repository = ShortcutsRepository(context)
+        val shortcut = repository.shortcuts.first().firstOrNull { it.destination?.url == url }
+            ?: HomeShortcut(HomeShortcut.newId(), title, Destination(title, url)).also { repository.save(it) }
+        requestPin(context, shortcut)
+    }
+
+    /** A favorite was renamed: the shortcuts to it that had its name take the new one. */
+    suspend fun onFavoriteRenamed(context: Context, url: String, oldTitle: String, newTitle: String) {
+        val repository = ShortcutsRepository(context)
+        val renamed = repository.shortcuts.first()
+            .filter { it.destination?.url == url && it.name == oldTitle }
+            .map { it.copy(name = newTitle, destination = it.destination?.copy(title = newTitle)) }
+        renamed.forEach { repository.save(it) }
+        update(context, renamed)
+    }
+
+    /**
+     * The shortcuts added from the favorites and the history before the Shortcuts screen existed, which
+     * have the link in their intent: they go into it, and get the id in their intent instead. Checked
+     * at each start, at no cost once there are none left.
+     */
+    suspend fun importLegacy(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val legacy = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).mapNotNull { info ->
+            val url = info.intent.getStringExtra(EXTRA_URL) ?: return@mapNotNull null
+            val title = info.intent.getStringExtra(EXTRA_TITLE).orEmpty()
+            HomeShortcut(info.id, info.shortLabel.toString(), Destination(title, url))
+        }
+        if (legacy.isEmpty()) return
+        ShortcutsRepository(context).addMissing(legacy)
+        update(context, legacy)
+    }
+
+    private fun build(context: Context, shortcut: HomeShortcut): ShortcutInfoCompat {
         val intent = Intent(context, ChooserActivity::class.java).apply {
             action = Intent.ACTION_VIEW // Required for a shortcut
-            putExtra("url", url)
-            putExtra("title", title)
-            putExtra(EXTRA_FROM_SHORTCUT, true)
+            putExtra(EXTRA_SHORTCUT_ID, shortcut.id)
         }
-        // One shortcut per link, whether it's added from the favorites or the history
-        val id = UUID.nameUUIDFromBytes(url.toByteArray()).toString()
-        return ShortcutInfoCompat.Builder(context, id)
+        val label = shortcut.label(context)
+        return ShortcutInfoCompat.Builder(context, shortcut.id)
             .setShortLabel(label)
             .setLongLabel(label)
             .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_shortcut_place))

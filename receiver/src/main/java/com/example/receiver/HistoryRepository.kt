@@ -41,7 +41,9 @@ class HistoryRepository(val context: Context) {
             items.sortedByDescending { it.timestamp }
         }
 
-    suspend fun addHistoryItem(title: String, url: String, timestamp: Long = System.currentTimeMillis()) {
+    /** False if it's in the history already. */
+    suspend fun addHistoryItem(title: String, url: String, timestamp: Long = System.currentTimeMillis()): Boolean {
+        var isAdded = false
         context.historyDataStore.edit { preferences ->
             val jsonString = preferences[HISTORY_KEY] ?: "[]"
             val jsonArray = JSONArray(jsonString)
@@ -69,7 +71,9 @@ class HistoryRepository(val context: Context) {
             }
             
             preferences[HISTORY_KEY] = newList.toString()
+            isAdded = true
         }
+        return isAdded
     }
 
     suspend fun removeHistoryItem(item: HistoryItem) {

@@ -32,6 +32,8 @@ object MapsUtils {
     // The intermediate stops of maps/dir/?api=1 links, separated by "|"
     private val WAYPOINTS_PARAM = Regex("[?&]waypoints=([^&#]+)")
     private val COORDS_ONLY = Regex("^([-+]?\\d+(?:\\.\\d+)?)\\s*,\\s*([-+]?\\d+(?:\\.\\d+)?)$")
+    // A link typed or pasted for a shortcut
+    private val TYPED_LINK = Regex("(https?://|geo:)\\S+")
     
     // --- Metadata & Misc ---
     private val PLACE_NAME_REGEX = Regex("/maps/place/([^/]+)")
@@ -157,6 +159,31 @@ object MapsUtils {
     fun isLocationLink(url: String): Boolean = url.startsWith("geo:") || isGoogleMapsLink(url)
 
     /**
+     * A place typed for a shortcut: a geo: or Google Maps link, also inside some text (as Google Maps
+     * shares it: the place's name, then the link), coordinates ("45.46, 9.19") or an address. Its name
+     * is [name], or else the one found with the link, or else the text. Null for an empty text.
+     */
+    fun destinationFromText(text: String, name: String = ""): Destination? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        val link = TYPED_LINK.find(trimmed)?.value?.takeIf { isLocationLink(it) }
+        val url = when {
+            link != null -> link
+            COORDS_ONLY.matches(trimmed) -> {
+                val coords = trimmed.filterNot { it.isWhitespace() }
+                "geo:$coords?q=$coords"
+            }
+            // %20 for spaces, as the Sender's "Send Address" (Uri.encode) does
+            else -> "geo:0,0?q=" + URLEncoder.encode(trimmed, StandardCharsets.UTF_8.toString()).replace("+", "%20")
+        }
+        val foundName = when {
+            link == null -> trimmed
+            else -> trimmed.substringBefore(link).trim().ifEmpty { null } ?: extractPlaceName(link) ?: link
+        }
+        return Destination(name.trim().ifEmpty { foundName }, url)
+    }
+
+    /**
      * Identifies if a given string contains a valid map link.
      */
     fun isMapLink(text: String): Boolean {
@@ -264,8 +291,9 @@ object MapsUtils {
                 "waze://?ll=$coords$navigateParam"
             }
         } else {
-            val encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8.toString())
-            "waze://?q=$encodedUrl$navigateParam"
+            // The address of a geo: link (e.g. the Sender's "Send Address"), not the whole link
+            val query = if (url.startsWith("geo:", ignoreCase = true)) getTextToCopy(url) else url
+            "waze://?q=${URLEncoder.encode(query, StandardCharsets.UTF_8.toString())}$navigateParam"
         }
     }
 

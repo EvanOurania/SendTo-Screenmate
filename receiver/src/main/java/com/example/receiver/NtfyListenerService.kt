@@ -338,11 +338,17 @@ class NtfyListenerService : Service() {
                 val message = IncomingMessage.parse(decryptedMessage) ?: return
                 val (targetUrl, displayTitle, refinedTitle, isMapsLink, rawMapsUrl, finalUrl) = message
 
-                // Add to history
+                // Add to history, and count it as received for the shortcuts
                 serviceScope.launch {
                     val historyRepo = HistoryRepository(this@NtfyListenerService)
+                    val statsRepo = DestinationStatsRepository(this@NtfyListenerService)
+                    // Before it's in the history, from which the stats are seeded the first time
+                    statsRepo.ensureSeeded()
                     val historyTimestamp = if (time > 0) time * 1000 else System.currentTimeMillis()
-                    historyRepo.addHistoryItem(refinedTitle, targetUrl, historyTimestamp)
+                    // Not again when the server sends it again
+                    if (historyRepo.addHistoryItem(refinedTitle, targetUrl, historyTimestamp)) {
+                        statsRepo.recordReceived(targetUrl, refinedTitle, historyTimestamp)
+                    }
                 }
 
                 // If it's a URL/Location, we process it normally.
@@ -383,7 +389,7 @@ class NtfyListenerService : Service() {
                             // required from a service, SINGLE_TOP preserves the split-screen activity.
                             // On the main thread for its toasts.
                             OpenAction.NAVIGATOR -> withContext(Dispatchers.Main) {
-                                NavigatorLauncher(this@NtfyListenerService, rawMapsUrl, displayTitle, this).open(preferredApp)
+                                NavigatorLauncher(this@NtfyListenerService, rawMapsUrl, displayTitle, this, fromReceived = true).open(preferredApp)
                             }
 
                             // For locations with delay, show the chooser and its countdown
@@ -415,7 +421,7 @@ class NtfyListenerService : Service() {
      */
     private fun showChooser(url: String, title: String) {
         serviceScope.launch(Dispatchers.Main) {
-            ChooserOverlay.open(this@NtfyListenerService, url, title)
+            ChooserOverlay.open(this@NtfyListenerService, url, title, fromReceived = true)
         }
     }
 

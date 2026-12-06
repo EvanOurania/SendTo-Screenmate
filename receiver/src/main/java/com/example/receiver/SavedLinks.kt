@@ -38,6 +38,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -104,6 +106,7 @@ fun copyText(context: Context, text: String) {
 @Composable
 fun SavedLinkMenu(expanded: Boolean, onDismiss: () -> Unit, url: String, title: String, onRename: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (onRename != null) {
             DropdownMenuItem(
@@ -120,7 +123,7 @@ fun SavedLinkMenu(expanded: Boolean, onDismiss: () -> Unit, url: String, title: 
                 text = { Text(stringResource(R.string.add_to_home_screen)) },
                 onClick = {
                     onDismiss()
-                    HomeShortcuts.requestPin(context, url, title)
+                    scope.launch { HomeShortcuts.addForPlace(context, url, title) }
                 },
                 leadingIcon = { Icon(Icons.Default.Home, contentDescription = null) }
             )

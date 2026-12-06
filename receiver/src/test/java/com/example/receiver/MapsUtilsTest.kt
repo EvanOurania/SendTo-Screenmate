@@ -24,6 +24,37 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testDestinationFromText() {
+        assertEquals(
+            Destination("Via Roma 1, Milano", "geo:0,0?q=Via%20Roma%201%2C%20Milano"),
+            MapsUtils.destinationFromText("  Via Roma 1, Milano ")
+        )
+        assertEquals(
+            Destination("Casa", "geo:45.4642,9.19?q=45.4642,9.19"),
+            MapsUtils.destinationFromText("45.4642, 9.19", name = "Casa")
+        )
+        // As Google Maps shares a place: its name, then the link
+        assertEquals(
+            Destination("Colosseo", "https://maps.app.goo.gl/abc"),
+            MapsUtils.destinationFromText("Colosseo\nhttps://maps.app.goo.gl/abc")
+        )
+        assertEquals(
+            Destination("Colosseo", "https://www.google.com/maps/place/Colosseo/@41.89,12.49,17z"),
+            MapsUtils.destinationFromText("https://www.google.com/maps/place/Colosseo/@41.89,12.49,17z")
+        )
+        assertEquals(null, MapsUtils.destinationFromText("   "))
+    }
+
+    @Test
+    fun testWazeUriForTypedAddress() {
+        // Waze searches for the address, not for the whole geo: link
+        assertEquals(
+            "waze://?q=Via+Roma+1%2C+Milano&navigate=yes",
+            MapsUtils.getWazeUri("geo:0,0?q=Via%20Roma%201%2C%20Milano", "Via Roma 1, Milano")
+        )
+    }
+
+    @Test
     fun testIsMapLink() {
         assertTrue("Google Maps link", MapsUtils.isMapLink("https://www.google.com/maps/place/Colosseo/"))
         assertTrue("Waze link", MapsUtils.isMapLink("https://www.waze.com/ul?ll=41.89,12.49"))

@@ -32,12 +32,15 @@ class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
 /**
  * Opens a location link in the navigator apps. Shared by [ChooserOverlay] and [ChooserActivity].
  * [context] may be the application context: activities are started as new tasks.
+ * Each opening is counted for the shortcuts (see [DestinationStatsRepository]); [fromReceived]: the link
+ * has just arrived, and was counted as received.
  */
 class NavigatorLauncher(
     private val context: Context,
     private val url: String,
     private val title: String,
     scope: CoroutineScope,
+    private val fromReceived: Boolean = false,
 ) {
     // Expanded in the background right away (a short link needs the network), so the navigator
     // opens without delay when the countdown ends or it's tapped
@@ -65,6 +68,7 @@ class NavigatorLauncher(
         // The link as it is, but expanded if it's a short link: Google Maps can't open those
         // (on Android, Google Play services does)
         openWithPackage(fullUrl.await(), MAPS_PACKAGE)
+        recordOpen()
     }
 
     /** Whether the link, once expanded, is a route with stops before its destination, so Waze must pick one. */
@@ -75,6 +79,7 @@ class NavigatorLauncher(
         val firstStop = repository.wazeRouteFirstStop.first()
         val navigate = repository.wazeStartNavigation.first()
         openWithPackage(MapsUtils.getWazeUri(url, fullUrl.await(), title, firstStop, navigate), WAZE_PACKAGE)
+        recordOpen()
     }
 
     /**
@@ -89,7 +94,11 @@ class NavigatorLauncher(
         } else {
             openWithPackage(uri, packageName)
         }
+        recordOpen()
     }
+
+    // After the app is started, so that it opens without waiting for this
+    private suspend fun recordOpen() = DestinationStatsRepository(context).recordOpen(url, title, fromReceived)
 
     // As Google Maps shares a place: the short link as it was sent, which such apps expect
     private fun shareWith(packageName: String) {

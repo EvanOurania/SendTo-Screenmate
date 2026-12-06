@@ -61,6 +61,7 @@ import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.lifecycleScope
 import com.example.receiver.ui.theme.ReceiverTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -82,6 +83,10 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            HomeShortcuts.importLegacy(this@MainActivity)
+            DestinationStatsRepository(this@MainActivity).ensureSeeded()
+        }
         setContent {
             ReceiverTheme {
                 Surface(
@@ -98,6 +103,7 @@ class MainActivity : ComponentActivity() {
 private const val TAB_HISTORY = 0
 private const val TAB_FAVORITES = 1
 private const val TAB_SETTINGS = 2
+private const val TAB_SHORTCUTS = 3
 
 // Wide enough for the history and the favorites side by side
 private val SPLIT_MIN_WIDTH = 600.dp
@@ -130,8 +136,8 @@ fun MainScreen(openedFromNotification: Boolean) {
                         NavigationBarItem(
                             icon = { Icon(Icons.Default.Star, contentDescription = null) },
                             label = { Text(stringResource(R.string.section_history_and_favorites)) },
-                            selected = currentTab != TAB_SETTINGS,
-                            onClick = { if (currentTab == TAB_SETTINGS) currentTab = TAB_HISTORY }
+                            selected = currentTab == TAB_HISTORY || currentTab == TAB_FAVORITES,
+                            onClick = { if (currentTab != TAB_FAVORITES) currentTab = TAB_HISTORY }
                         )
                     } else {
                         NavigationBarItem(
@@ -148,6 +154,12 @@ fun MainScreen(openedFromNotification: Boolean) {
                         )
                     }
                     NavigationBarItem(
+                        icon = { Icon(painterResource(R.drawable.ic_shortcut), contentDescription = null) },
+                        label = { Text(stringResource(R.string.section_shortcuts)) },
+                        selected = currentTab == TAB_SHORTCUTS,
+                        onClick = { currentTab = TAB_SHORTCUTS }
+                    )
+                    NavigationBarItem(
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                         // Short, so that it fits on one line, as the others
                         label = { Text(stringResource(R.string.section_settings)) },
@@ -160,6 +172,7 @@ fun MainScreen(openedFromNotification: Boolean) {
             // We don't apply padding here to allow the list to scroll "under" the bar
             when {
                 currentTab == TAB_SETTINGS -> ReceiverScreen(padding)
+                currentTab == TAB_SHORTCUTS -> ShortcutsScreen(padding, snackbarHostState)
                 isSplit -> Row(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f)) { FavoritesScreen(padding, snackbarHostState) }
                     VerticalDivider()

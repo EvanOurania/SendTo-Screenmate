@@ -84,8 +84,10 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
         RenameFavoriteDialog(
             item = item,
             onRename = { title ->
-                scope.launch { repository.rename(item.url, title) }
-                HomeShortcuts.updateTitle(context, item.url, title)
+                scope.launch {
+                    repository.rename(item.url, title)
+                    HomeShortcuts.onFavoriteRenamed(context, item.url, item.title, title)
+                }
             },
             onDismiss = { renamedItem = null }
         )

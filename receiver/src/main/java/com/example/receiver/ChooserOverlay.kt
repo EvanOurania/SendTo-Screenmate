@@ -37,24 +37,28 @@ object ChooserOverlay {
 
     fun canShow(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    /** Shows the chooser over the other apps, or as [ChooserActivity] without the overlay permission. */
-    fun open(context: Context, url: String, title: String) {
+    /**
+     * Shows the chooser over the other apps, or as [ChooserActivity] without the overlay permission.
+     * [fromReceived]: the link has just arrived (see [NavigatorLauncher]).
+     */
+    fun open(context: Context, url: String, title: String, fromReceived: Boolean = false) {
         if (canShow(context)) {
-            show(context, url, title)
+            show(context, url, title, fromReceived)
         } else {
             val intent = Intent(context, ChooserActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra("url", url)
                 putExtra("title", title)
+                putExtra(ChooserActivity.EXTRA_FROM_RECEIVED, fromReceived)
             }
             context.startActivity(intent)
         }
     }
 
     /** Replaces the chooser being shown, if any. */
-    fun show(context: Context, url: String, title: String) {
+    fun show(context: Context, url: String, title: String, fromReceived: Boolean = false) {
         dismiss()
-        current = OverlayWindow(context.applicationContext, url, title).also { it.show() }
+        current = OverlayWindow(context.applicationContext, url, title, fromReceived).also { it.show() }
     }
 
     fun dismiss() {
@@ -71,6 +75,7 @@ object ChooserOverlay {
         private val context: Context,
         private val url: String,
         private val title: String,
+        private val fromReceived: Boolean,
     ) : LifecycleOwner, SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateController = SavedStateRegistryController.create(this)
@@ -84,7 +89,7 @@ object ChooserOverlay {
         fun show() {
             savedStateController.performRestore(null)
             lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-            val launcher = NavigatorLauncher(context, url, title, scope)
+            val launcher = NavigatorLauncher(context, url, title, scope, fromReceived)
 
             scope.launch {
                 val settings = NavigatorLauncher.loadSettings(context, url)

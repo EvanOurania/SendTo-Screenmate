@@ -62,6 +62,14 @@
             android:taskAffinity=""
             android:launchMode="standard" />
 
+        <activity
+            android:name=".ShortcutEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Receiver"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".NtfyListenerService"
             android:enabled="true"
