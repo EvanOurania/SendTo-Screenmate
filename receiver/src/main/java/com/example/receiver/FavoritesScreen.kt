@@ -62,7 +62,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * Links saved from the history (swiped to the left there). The pinned ones come first, in the order the
- * user drags them into; the others are sorted as chosen in the top bar. Swiping one to the right deletes it.
+ * user drags them into; the others are sorted as chosen in the top bar. Swiping one to the right deletes
+ * it, to the left pins it (or unpins it).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,8 +201,13 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                         // No fading in: a favorite put back opens instead
                         animateItemModifier = Modifier.animateItem(fadeInSpec = null)
                     ) {
-                        // Swiped to the right it's deleted
-                        SwipeableCard(onDelete = { deleteWithUndo(item) }, isRestored = item.url == restoredUrl) {
+                        // Swiped to the right it's deleted, to the left pinned or unpinned
+                        SwipeableCard(
+                            onDelete = { deleteWithUndo(item) },
+                            action = if (item.pinned) SwipeAction.UNPIN else SwipeAction.PIN,
+                            onAction = { scope.launch { repository.setPinned(item.url, !item.pinned) } },
+                            isRestored = item.url == restoredUrl
+                        ) {
                             FavoriteItemCard(
                                 item = item,
                                 onClick = {

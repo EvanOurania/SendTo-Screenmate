@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -155,26 +156,35 @@ private val FAVORITE_PILL_DARK = Color(0xFF6DD58C)
 private val FAVORITE_ICON_DARK = Color(0xFF0E3815)
 private val FAVORITE_PILL_LIGHT = Color(0xFFC4EED0)
 private val FAVORITE_ICON_LIGHT = Color(0xFF0E3815)
+// For pinning: the same tones of Google's blue
+private val PIN_PILL_DARK = Color(0xFFA8C7FA)
+private val PIN_ICON_DARK = Color(0xFF062E6F)
+private val PIN_PILL_LIGHT = Color(0xFFD3E3FD)
+private val PIN_ICON_LIGHT = Color(0xFF041E49)
+
+/** What a swipe does that keeps the card in the list, unlike deleting it: the card springs back. */
+enum class SwipeAction { ADD_TO_FAVORITES, PIN, UNPIN }
 
 /**
  * A card with Gmail's swipe actions. Behind the card, a pill with the action's icon fills the place it
  * uncovers; past the threshold the phone vibrates and the icon moves (the bin's lid lifts). Swiped to the
  * right and let go past the threshold, the card is deleted: it slides out, the row collapses with the
- * pill getting thinner and the cards below sticking to it, then [onDelete] runs. Swiped to the left
- * (only with [onSwipeLeft]) and let go past the threshold, [onSwipeLeft] runs and the card springs back,
- * like Gmail's actions that keep the message in the list. [isRestored]: put back with Undo, the card
- * opens from the top, pushing the cards below down.
+ * pill getting thinner and the cards below sticking to it, then [onDelete] runs. Swiped to the left (only
+ * with an [action]) and let go past the threshold, [onAction] runs and the card springs back, like Gmail's
+ * actions that keep the message in the list. [isRestored]: put back with Undo, the card opens from the
+ * top, pushing the cards below down.
  */
 @Composable
 fun SwipeableCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    onSwipeLeft: (() -> Unit)? = null,
+    action: SwipeAction? = null,
+    onAction: () -> Unit = {},
     isRestored: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val currentOnDelete by rememberUpdatedState(onDelete)
-    val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
+    val currentOnAction by rememberUpdatedState(if (action != null) onAction else null)
     val density = LocalDensity.current
     val thresholdPx = with(density) { SWIPE_THRESHOLD.toPx() }
     val positionalThreshold: (Float) -> Float = remember(thresholdPx) { { thresholdPx } }
@@ -227,7 +237,7 @@ fun SwipeableCard(
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                     } while (event.changes.any { it.pressed })
                     val offset = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
-                    if (offset <= -thresholdPx) currentOnSwipeLeft?.invoke()
+                    if (offset <= -thresholdPx) currentOnAction?.invoke()
                 }
             }
             .clipToBounds()
@@ -245,16 +255,16 @@ fun SwipeableCard(
                     layout(placeable.width, height) { placeable.place(0, 0) }
                 }
             },
-        enableDismissFromEndToStart = onSwipeLeft != null,
+        enableDismissFromEndToStart = action != null,
         onDismiss = onDismiss,
-        backgroundContent = { SwipeBackground(dismissState, collapse = { collapse.value }) }
+        backgroundContent = { SwipeBackground(dismissState, action, collapse = { collapse.value }) }
     ) {
         content()
     }
 }
 
 @Composable
-private fun SwipeBackground(state: SwipeToDismissBoxState, collapse: () -> Float) {
+private fun SwipeBackground(state: SwipeToDismissBoxState, action: SwipeAction?, collapse: () -> Float) {
     val direction = state.dismissDirection
     // From the offset: state.targetValue switched only halfway across in this mode
     val thresholdPx = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
@@ -263,7 +273,7 @@ private fun SwipeBackground(state: SwipeToDismissBoxState, collapse: () -> Float
             state.dismissDirection != SwipeToDismissBoxValue.Settled && abs(state.requireOffset()) >= thresholdPx
         }
     }
-    // 0 to 1 and back when the threshold is crossed: the bin's lid lifts, the star pops
+    // 0 to 1 and back when the threshold is crossed: the bin's lid lifts, the star or the pin pops
     val iconMove = remember { Animatable(0f) }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(isPastThreshold) {
@@ -275,17 +285,17 @@ private fun SwipeBackground(state: SwipeToDismissBoxState, collapse: () -> Float
             iconMove.animateTo(0f)
         }
     }
+    // The action as it was when the swipe started: pinning turns it into unpinning while the card springs back
+    val shownAction = remember(direction == SwipeToDismissBoxValue.Settled) { action }
     if (direction == SwipeToDismissBoxValue.Settled) return
 
     val isDark = isSystemInDarkTheme()
     val isDelete = direction == SwipeToDismissBoxValue.StartToEnd
-    val pillColor = when {
-        isDelete -> if (isDark) DELETE_PILL_DARK else DELETE_PILL_LIGHT
-        else -> if (isDark) FAVORITE_PILL_DARK else FAVORITE_PILL_LIGHT
-    }
-    val iconColor = when {
-        isDelete -> if (isDark) DELETE_ICON_DARK else DELETE_ICON_LIGHT
-        else -> if (isDark) FAVORITE_ICON_DARK else FAVORITE_ICON_LIGHT
+    val (pillColor, iconColor) = when {
+        isDelete -> if (isDark) DELETE_PILL_DARK to DELETE_ICON_DARK else DELETE_PILL_LIGHT to DELETE_ICON_LIGHT
+        shownAction == SwipeAction.ADD_TO_FAVORITES ->
+            if (isDark) FAVORITE_PILL_DARK to FAVORITE_ICON_DARK else FAVORITE_PILL_LIGHT to FAVORITE_ICON_LIGHT
+        else -> if (isDark) PIN_PILL_DARK to PIN_ICON_DARK else PIN_PILL_LIGHT to PIN_ICON_LIGHT
     }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -313,20 +323,20 @@ private fun SwipeBackground(state: SwipeToDismissBoxState, collapse: () -> Float
                     // It fades as the row collapses
                     .graphicsLayer { alpha = (1 - collapse() * 3).coerceIn(0f, 1f) }
             ) {
-                if (isDelete) {
-                    TrashIcon(stringResource(R.string.delete_history_item), iconColor, lidOpen = { iconMove.value })
-                } else {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = stringResource(R.string.add_to_favorites),
-                        tint = iconColor,
-                        modifier = Modifier.graphicsLayer {
-                            val pop = 1 + 0.35f * iconMove.value
-                            scaleX = pop
-                            scaleY = pop
-                            rotationZ = -18f * iconMove.value
-                        }
-                    )
+                val pop = Modifier.graphicsLayer {
+                    val scale = 1 + 0.35f * iconMove.value
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = -18f * iconMove.value
+                }
+                when {
+                    isDelete -> TrashIcon(stringResource(R.string.delete_history_item), iconColor, lidOpen = { iconMove.value })
+                    shownAction == SwipeAction.ADD_TO_FAVORITES ->
+                        Icon(Icons.Default.Star, stringResource(R.string.add_to_favorites), pop, tint = iconColor)
+                    shownAction == SwipeAction.PIN ->
+                        Icon(painterResource(R.drawable.ic_push_pin), stringResource(R.string.pin), pop, tint = iconColor)
+                    shownAction == SwipeAction.UNPIN ->
+                        Icon(painterResource(R.drawable.ic_push_pin_outline), stringResource(R.string.unpin), pop, tint = iconColor)
                 }
             }
         }

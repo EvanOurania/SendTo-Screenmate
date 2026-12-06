@@ -303,7 +303,8 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
                         onDelete = { deleteWithUndo(item) },
                         // The entries below move smoothly. No fading in: an entry put back opens instead
                         modifier = Modifier.animateItem(fadeInSpec = null),
-                        onSwipeLeft = { addToFavorites(item) },
+                        action = SwipeAction.ADD_TO_FAVORITES,
+                        onAction = { addToFavorites(item) },
                         isRestored = item.listKey == restoredKey
                     ) {
                         HistoryItemCard(item, isFavorite = item.url in favoriteUrls) {

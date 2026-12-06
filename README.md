@@ -41,7 +41,7 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 - **Routes:** Waze navigates to the route's destination.
 - **Nothing gets lost:** links sent while the screen was off arrive as soon as it's back online. Only the latest one opens by itself, and only if it's less than 30 minutes old; the others go to the history.
 - **History** of everything received, with place names, to reopen it with a tap. Swipe an entry to the right to delete it (*Undo* puts it back), to the left to add it to the favorites.
-- **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. On wide screens the favorites and the history are side by side.
+- **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. Swipe a favorite to the right to delete it (*Undo* puts it back), to the left to pin it (or unpin it). On wide screens the favorites and the history are side by side.
 - **Save to the favorites from any app:** share a place, a route or a web page and choose *Add to favorites*, the Receiver's entry in the *Share* menu. It's saved with the same title it would get if sent from the Sender.
 - **Home screen shortcuts** (Android 8+), made in the **Shortcuts** screen, or with a long press on a favorite or a history entry and *Add to Home screen*:
   - **To a place:** from the favorites, the history or typed (address, coordinates or link).
