@@ -192,6 +192,9 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="sort_opened">Ultima apertura</string>
     <string name="sort_open_count">Numero di aperture</string>
     <string name="notification_opens_label">Il tocco sulla notifica apre:</string>
+    <string name="notification_opens_shortcut">Uno shortcut</string>
+    <string name="notification_opens_no_shortcuts">Ancora nessuno shortcut: creane uno nella scheda Shortcut</string>
+    <string name="choose_shortcut_title">Scegli uno shortcut</string>
     <string name="history_item_deleted">Voce eliminata</string>
     <string name="undo">Annulla</string>
     <string name="clear_history_confirm_title">Cancellare la Cronologia?</string>

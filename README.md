@@ -49,7 +49,7 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
   - **Its own icon:** one of 50 symbols, or up to 4 letters or emoji, on a color of your choice or of the phone's theme (Android 12+), or the middle of a photo from the gallery. Icons in the theme's colors follow it when it changes, the next time the app opens.
   - **Opens as the settings say, or its own way:** its own navigation apps, delay and Waze options. With a delay of 0 the place opens right away in the app set to open by itself (with *Ask Every Time*, the navigation app chooser shows up); otherwise the chooser counts down.
   - The Shortcuts screen lists them all, shows which are on the Home screen and puts back the ones taken off it. Tap one to edit it, swipe it to the right to delete it (its icon on the Home screen is greyed out). Renaming a favorite renames it in the shortcuts too.
-- **Notification** with *Restart* and *Reopen last link* buttons.
+- **Notification** with *Restart* and *Reopen last link* buttons. Tapping it opens the history or the favorites, or runs one of your shortcuts, as if tapped on the Home screen.
 - **Auto-copy** of what arrives to the clipboard.
 - **Always listening:** reconnects by itself when the network comes back or changes (Wi-Fi ↔ mobile data), and starts when the device boots or the app is updated.
 
@@ -77,7 +77,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 | Auto-copy to clipboard | On | Copies every received link or text |
 | Accept only encrypted messages | Off | Ignores links sent with encryption turned off in the Sender |
 | Notification buttons | Restart, Reopen | *Stop* can be added too |
-| Tapping the notification opens | History | The history or the favorites |
+| Tapping the notification opens | History | The history, the favorites or a shortcut. If that shortcut is deleted, the history |
 
 ---
 
@@ -108,7 +108,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
   - The Sender publishes `{"url": ..., "title": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on.
   - The Receiver streams `https://<server>/<topic>/json` and resumes after a disconnection with `since=<last message id>`.
   - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
-- **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
+- **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). The notification opens `ChooserActivity` too, which runs the shortcut set for it (`NotificationTap`) or else opens `MainActivity`: only an activity closes the notification shade. Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
 - **Build:** `./gradlew assembleDebug`
 - **Tests and lint:** `./gradlew testDebugUnitTest lintDebug`
 

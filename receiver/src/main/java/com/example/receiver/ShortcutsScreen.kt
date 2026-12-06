@@ -264,7 +264,7 @@ private fun ShortcutCard(
 
 /** What tapping it does. */
 @Composable
-private fun shortcutSummary(shortcut: HomeShortcut): String {
+fun shortcutSummary(shortcut: HomeShortcut): String {
     if (shortcut.kind == ShortcutKind.CHOOSER) {
         val sections = shortcut.pages.flatMap { it.sections }.map { it.title.ifBlank { stringResource(it.source.label) } }.distinct()
         return stringResource(R.string.shortcut_chooses_from, sections.joinToString(", "))

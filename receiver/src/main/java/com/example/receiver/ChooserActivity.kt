@@ -1,5 +1,6 @@
 package com.example.receiver
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -15,7 +16,8 @@ import kotlinx.coroutines.launch
  * The navigation chooser as an activity, when the "Display over other apps" permission is missing.
  * The notification's "Reopen" button opens it too, because only an activity makes the notification
  * shade close: with the permission it just hands over to [ChooserOverlay] without being drawn.
- * The shortcuts on the Home screen open it (see [HomeShortcuts]).
+ * The shortcuts on the Home screen open it (see [HomeShortcuts]), and so does the notification, which
+ * opens the app or a shortcut as set (see [NotificationTap]): only an activity, again, closes the shade.
  */
 class ChooserActivity : ComponentActivity() {
 
@@ -27,6 +29,7 @@ class ChooserActivity : ComponentActivity() {
         val title = intent.getStringExtra("title") ?: ""
 
         when {
+            intent.getBooleanExtra(MainActivity.EXTRA_FROM_NOTIFICATION, false) -> openFromNotification()
             shortcutId != null -> openShortcut(shortcutId)
             url.isBlank() -> finish()
             intent.getBooleanExtra(HomeShortcuts.EXTRA_FROM_SHORTCUT, false) -> lifecycleScope.launch {
@@ -37,19 +40,39 @@ class ChooserActivity : ComponentActivity() {
         }
     }
 
+    /** The notification was tapped: the shortcut set for it, or else the app (see [MainActivity.EXTRA_FROM_NOTIFICATION]). */
+    private fun openFromNotification() {
+        lifecycleScope.launch {
+            val tap = ReceiverRepository(this@ChooserActivity).notificationTap.first()
+            val shortcut = (tap as? NotificationTap.Shortcut)?.let { ShortcutsRepository(this@ChooserActivity).get(it.id) }
+            if (shortcut != null) {
+                openShortcut(shortcut)
+            } else {
+                // In its own task: in this activity's one it would be left out of the recent apps
+                startActivity(
+                    Intent(this@ChooserActivity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(MainActivity.EXTRA_FROM_NOTIFICATION, true)
+                )
+                closeInstant()
+            }
+        }
+    }
+
     /** A shortcut on the Home screen was tapped. */
     private fun openShortcut(id: String) {
-        lifecycleScope.launch {
-            val shortcut = ShortcutsRepository(this@ChooserActivity).get(id)
-            val destination = shortcut?.destination
-            when {
-                shortcut?.kind == ShortcutKind.CHOOSER -> showPlaces(shortcut, shortcut.navigatorSettings(appNavigatorSettings()))
-                shortcut == null || destination == null -> {
-                    Toast.makeText(this@ChooserActivity, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
-                    closeInstant()
-                }
-                else -> open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
+        lifecycleScope.launch { openShortcut(ShortcutsRepository(this@ChooserActivity).get(id)) }
+    }
+
+    private suspend fun openShortcut(shortcut: HomeShortcut?) {
+        val destination = shortcut?.destination
+        when {
+            shortcut?.kind == ShortcutKind.CHOOSER -> showPlaces(shortcut, shortcut.navigatorSettings(appNavigatorSettings()))
+            shortcut == null || destination == null -> {
+                Toast.makeText(this, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
+                closeInstant()
             }
+            else -> open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
         }
     }
 

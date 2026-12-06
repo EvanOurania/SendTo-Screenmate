@@ -41,8 +41,10 @@ class ReceiverRepository(val context: Context) {
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
         val SHOW_STOP_BUTTON_KEY = booleanPreferencesKey("show_stop_button")
         val SHOW_REOPEN_BUTTON_KEY = booleanPreferencesKey("show_reopen_button")
-        // Tapping the notification opens the favorites instead of the history
-        val NOTIFICATION_OPENS_FAVORITES_KEY = booleanPreferencesKey("notification_opens_favorites")
+        // What tapping the notification opens (see NotificationTap)
+        val NOTIFICATION_TAP_KEY = stringPreferencesKey("notification_tap")
+        // Until a shortcut could be chosen too: the favorites instead of the history
+        private val LEGACY_NOTIFICATION_OPENS_FAVORITES_KEY = booleanPreferencesKey("notification_opens_favorites")
         
         const val DEFAULT_NTFY_SERVER = "https://ntfy.sh"
         const val APP_NONE = "none"
@@ -66,7 +68,6 @@ class ReceiverRepository(val context: Context) {
         const val DEFAULT_SHOW_RESTART_BUTTON = true
         const val DEFAULT_SHOW_STOP_BUTTON = false
         const val DEFAULT_SHOW_REOPEN_BUTTON = true
-        const val DEFAULT_NOTIFICATION_OPENS_FAVORITES = false
 
         private val TOPIC_REGEX = Regex("^[-_A-Za-z0-9]{1,64}$")
 
@@ -145,9 +146,10 @@ class ReceiverRepository(val context: Context) {
             preferences[SHARE_APPS_KEY] ?: emptySet()
         }
 
-    val notificationOpensFavorites: Flow<Boolean> = context.dataStore.data
+    /** As saved: it may be a shortcut since deleted (see [NotificationTap.withShortcuts]). */
+    val notificationTap: Flow<NotificationTap> = context.dataStore.data
         .map { preferences ->
-            preferences[NOTIFICATION_OPENS_FAVORITES_KEY] ?: DEFAULT_NOTIFICATION_OPENS_FAVORITES
+            NotificationTap.fromKey(preferences[NOTIFICATION_TAP_KEY], preferences[LEGACY_NOTIFICATION_OPENS_FAVORITES_KEY])
         }
 
     val autoOpenDelay: Flow<Int> = context.dataStore.data
@@ -257,9 +259,10 @@ class ReceiverRepository(val context: Context) {
         }
     }
 
-    suspend fun saveNotificationOpensFavorites(opensFavorites: Boolean) {
+    suspend fun saveNotificationTap(tap: NotificationTap) {
         context.dataStore.edit { preferences ->
-            preferences[NOTIFICATION_OPENS_FAVORITES_KEY] = opensFavorites
+            preferences[NOTIFICATION_TAP_KEY] = tap.key
+            preferences.remove(LEGACY_NOTIFICATION_OPENS_FAVORITES_KEY)
         }
     }
 }

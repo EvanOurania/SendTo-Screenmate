@@ -79,7 +79,10 @@ import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     companion object {
-        /** Set by the listener's notification: the app opens on the history or the favorites, as set. */
+        /**
+         * Set by the listener's notification, which opens [ChooserActivity]: it runs the shortcut set
+         * for it, or else opens this, on the history or the favorites as set (see [NotificationTap]).
+         */
         const val EXTRA_FROM_NOTIFICATION = "from_notification"
     }
 
@@ -124,8 +127,8 @@ fun MainScreen(openedFromNotification: Boolean) {
     LaunchedEffect(openedFromNotification) {
         if (openedFromNotification && !isNotificationHandled) {
             isNotificationHandled = true
-            val opensFavorites = ReceiverRepository(context).notificationOpensFavorites.first()
-            currentTab = if (opensFavorites) TAB_FAVORITES else TAB_HISTORY
+            val tap = ReceiverRepository(context).notificationTap.first()
+            currentTab = if (tap == NotificationTap.Favorites) TAB_FAVORITES else TAB_HISTORY
         }
     }
     // Here, so that the messages show right above the navigation bar
@@ -460,7 +463,9 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     val savedShowRestart by repository.showRestartButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_RESTART_BUTTON)
     val savedShowStop by repository.showStopButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON)
     val savedShowReopen by repository.showReopenButton.collectAsState(initial = ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON)
-    val savedNotificationOpensFavorites by repository.notificationOpensFavorites.collectAsState(initial = ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES)
+    val savedNotificationTap by repository.notificationTap.collectAsState(initial = NotificationTap.DEFAULT)
+    // For the notification to open one: null while loading
+    val shortcuts by remember { ShortcutsRepository(context).shortcuts }.collectAsState(initial = null)
     val savedNavigatorSettings by repository.navigatorSettings.collectAsState(initial = NavigatorSettings())
     
     var textFieldsLoaded by remember { mutableStateOf(false) }
@@ -482,7 +487,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     var showRestartButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_RESTART_BUTTON) }
     var showStopButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_STOP_BUTTON) }
     var showReopenButton by remember { mutableStateOf(ReceiverRepository.DEFAULT_SHOW_REOPEN_BUTTON) }
-    var notificationOpensFavorites by remember { mutableStateOf(ReceiverRepository.DEFAULT_NOTIFICATION_OPENS_FAVORITES) }
+    var notificationTap by remember { mutableStateOf(NotificationTap.DEFAULT) }
     var navigatorSettings by remember { mutableStateOf(NavigatorSettings()) }
     
     // Fill the text fields from storage only once: re-filling them after every save would
@@ -501,7 +506,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
     LaunchedEffect(savedShowRestart) { showRestartButton = savedShowRestart }
     LaunchedEffect(savedShowStop) { showStopButton = savedShowStop }
     LaunchedEffect(savedShowReopen) { showReopenButton = savedShowReopen }
-    LaunchedEffect(savedNotificationOpensFavorites) { notificationOpensFavorites = savedNotificationOpensFavorites }
+    LaunchedEffect(savedNotificationTap) { notificationTap = savedNotificationTap }
     LaunchedEffect(savedNavigatorSettings) { navigatorSettings = savedNavigatorSettings }
 
     var showQr by remember { mutableStateOf(false) }
@@ -940,18 +945,14 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
                                 Text(stringResource(R.string.notification_opens_label), style = MaterialTheme.typography.bodyLarge)
-                                Column {
-                                    for (opensFavorites in listOf(false, true)) {
-                                        RadioRow(
-                                            label = stringResource(if (opensFavorites) R.string.section_favorites else R.string.section_history),
-                                            selected = notificationOpensFavorites == opensFavorites,
-                                            onClick = {
-                                                notificationOpensFavorites = opensFavorites
-                                                scope.launch { repository.saveNotificationOpensFavorites(opensFavorites) }
-                                            }
-                                        )
+                                NotificationTapSelector(
+                                    tap = notificationTap,
+                                    shortcuts = shortcuts,
+                                    onChange = {
+                                        notificationTap = it
+                                        scope.launch { repository.saveNotificationTap(it) }
                                     }
-                                }
+                                )
                             }
                         }
 
@@ -1120,13 +1121,18 @@ fun ChooserAppRow(
 }
 
 @Composable
-fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            // As a disabled radio button's
+            color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
     }
 }
 

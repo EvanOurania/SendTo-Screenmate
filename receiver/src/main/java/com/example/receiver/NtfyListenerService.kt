@@ -471,12 +471,12 @@ class NtfyListenerService : Service() {
             this, 2, restartIntent, PendingIntent.FLAG_IMMUTABLE
         )
 
-        val mainIntent = Intent(this, MainActivity::class.java).apply {
+        // It opens the app or a shortcut, as set when it's tapped
+        val tapIntent = Intent(this, ChooserActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_FROM_NOTIFICATION, true)
         }
-        // FLAG_UPDATE_CURRENT: a PendingIntent kept from before the extra existed would be reused as it was
-        val mainPendingIntent = PendingIntent.getActivity(
-            this, 0, mainIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val tapPendingIntent = PendingIntent.getActivity(
+            this, 3, tapIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         // Title: "Listening", or the status when there is a problem. Content: the last link name
@@ -498,7 +498,7 @@ class NtfyListenerService : Service() {
             .setContentTitle(notificationTitle)
             .setContentText(notificationContent)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(mainPendingIntent)
+            .setContentIntent(tapPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true) // Status updates must not ring or vibrate every time
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

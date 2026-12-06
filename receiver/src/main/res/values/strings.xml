@@ -191,6 +191,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="sort_opened">Last opened</string>
     <string name="sort_open_count">Times opened</string>
     <string name="notification_opens_label">Tapping the notification opens:</string>
+    <string name="notification_opens_shortcut">A shortcut</string>
+    <string name="notification_opens_no_shortcuts">No shortcuts yet: make one in the Shortcuts tab</string>
+    <string name="choose_shortcut_title">Choose a shortcut</string>
     <string name="history_item_deleted">Entry deleted</string>
     <string name="undo">Undo</string>
     <string name="clear_history_confirm_title">Clear History?</string>
