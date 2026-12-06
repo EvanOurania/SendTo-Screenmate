@@ -2,8 +2,8 @@
 
 Share a place, a route or a link from your phone, and it opens by itself on another Android screen: your car's head unit, a tablet, a second phone.
 
-## 📥 Download
-Download both APKs from the **[Releases page](https://github.com/EvanOurania/SendTo-ScreenMate/releases/latest)**:
+## 📥 Install
+There are two apps:
 - **SendTo ScreenMate** (the Sender): install it on your phone.
 - **ScreenMate Receiver**: install it on the screen that should open the links.
 
@@ -11,6 +11,25 @@ Both need Android 7.0 or newer. To navigate, the Receiver device needs Waze and/
 
 > [!NOTE]
 > **Upgrading from v1.1.116 or earlier:** the apps' package names changed, so the new versions install as separate apps. Uninstall the old Sender and Receiver, install the new ones and pair them again (see **Setup** below).
+
+### Recommended: Obtainium
+[Obtainium](https://github.com/ImranR98/Obtainium) installs the apps from this repository's releases and updates them when a new version comes out. Each release contains both APKs, so each app is added with a filter that picks its APK:
+
+1. Install Obtainium on the device.
+2. Tap **Add app** and enter `https://github.com/EvanOurania/SendTo-Screenmate` as the *App source URL*.
+3. Under *Additional options for GitHub*, type the app's filter in **Filter links by regex**:
+
+   | App | Filter |
+   |---|---|
+   | SendTo ScreenMate (Sender), on the phone | `SendTo` |
+   | ScreenMate Receiver, on the screen | `Receiver` |
+
+4. Tap **+** next to the URL, then **Install** on the app's page.
+
+For both apps on the same device, add the URL twice, once with each filter. Apps already installed from the Releases page can be added the same way: the updates install over them and keep their settings and pairing.
+
+### Manual download
+Download the APKs from the **[Releases page](https://github.com/EvanOurania/SendTo-Screenmate/releases/latest)**: `SendTo-ScreenMate-<version>.apk` is the Sender, `ScreenMate-Receiver-<version>.apk` the Receiver.
 
 > [!IMPORTANT]
 > **AI-Generated Project:** This entire project, including the logic for background persistence, QR configuration, and UI, was designed and developed by AI.
@@ -113,7 +132,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **Tests and lint:** `./gradlew testDebugUnitTest lintDebug`
 
 ### 🚢 Releasing
-GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release.
+GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release, named `SendTo-ScreenMate-<tag>.apk` and `ScreenMate-Receiver-<tag>.apk`. Obtainium tells the two apps apart by these names (the `SendTo` and `Receiver` filters above): renaming them breaks its updates.
 
 **Signing:** the workflow reads the keystore from these repository secrets:
 - `SIGNING_KEYSTORE_BASE64`: the keystore file, Base64-encoded
@@ -123,7 +142,7 @@ To sign local builds with the same key, so they install over the released APKs, 
 
 **For each release:**
 1. Bump `versionCode` and `versionName` in both `sender/build.gradle.kts` and `receiver/build.gradle.kts` (the two apps share the same version), then commit.
-2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs; nothing checks it against `versionName`.
+2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs. Nothing in the build checks it against `versionName`, but Obtainium compares the two to tell whether the installed app is up to date: a tag that doesn't match keeps offering the update.
 
 ---
 *Created by AI*
