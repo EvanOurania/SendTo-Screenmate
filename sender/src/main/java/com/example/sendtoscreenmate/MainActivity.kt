@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.example.sendtoscreenmate.ui.theme.SendToScreenMateTheme
+import com.example.updater.UpdatePrompt
+import com.example.updater.UpdateSettings
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.flow.first
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     MainScreen(repository)
+                    UpdatePrompt()
                 }
             }
         }
@@ -470,6 +473,9 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
                     }
                 }
             }
+
+            SectionHeader(stringResource(com.example.updater.R.string.update_section))
+            SettingsGroupCard { UpdateSettings() }
 
             SectionHeader(stringResource(R.string.section_instructions))
             SettingsGroupCard {

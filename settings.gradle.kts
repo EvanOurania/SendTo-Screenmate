@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 rootProject.name = "SendTo ScreenMate"
 include(":sender")
 include(":receiver")
+include(":updater")

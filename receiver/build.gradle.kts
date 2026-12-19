@@ -67,6 +67,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":updater"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

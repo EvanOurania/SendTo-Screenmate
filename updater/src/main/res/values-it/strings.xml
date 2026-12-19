@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_section">Aggiornamenti</string>
+    <string name="update_installed_version">Versione installata: %1$s</string>
+    <string name="update_check">Controlla aggiornamenti</string>
+    <string name="update_checking">Controllo in corso…</string>
+    <string name="update_available_title">Aggiornamento disponibile</string>
+    <string name="update_new_version">Nuova versione: %1$s</string>
+    <string name="update_download_size">Dimensione: %1$s</string>
+    <string name="update_whats_new">Novità</string>
+    <string name="update_now">Aggiorna</string>
+    <string name="update_later">Più tardi</string>
+    <string name="update_ignore">Salta questa versione</string>
+    <string name="update_downloading_title">Scaricamento in corso…</string>
+    <string name="update_download_progress">%1$s di %2$s</string>
+    <string name="update_download_speed">%1$s/s</string>
+    <string name="update_permission_required_title">Serve un permesso</string>
+    <string name="update_permission_required_message">Per installare gli aggiornamenti, consenti a questa app di installare app sconosciute nelle impostazioni di Android. Poi torna qui.</string>
+    <string name="update_open_settings">Apri impostazioni</string>
+    <string name="update_up_to_date_title">Nessun aggiornamento</string>
+    <string name="update_up_to_date_message">La versione %1$s è la più recente.</string>
+    <string name="update_check_failed">Controllo non riuscito. Verifica la connessione e riprova.</string>
+    <string name="update_failed_title">Aggiornamento non riuscito</string>
+    <string name="update_download_failed">Scaricamento non riuscito. Verifica la connessione e riprova.</string>
+    <string name="update_signature_mismatch">L\'app scaricata non è firmata con la stessa chiave di quella installata. Per questo Android non può aggiornarla.</string>
+    <string name="update_installer_failed">Non è stato possibile aprire l\'installazione di Android.</string>
+    <string name="update_download_from_website">Apri la pagina di download</string>
+    <string name="update_cancel">Annulla</string>
+    <string name="update_ok">OK</string>
+</resources>

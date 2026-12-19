@@ -31,6 +31,9 @@ For both apps on the same device, add the URL twice, once with each filter. Apps
 ### Manual download
 Download the APKs from the **[Releases page](https://github.com/EvanOurania/SendTo-Screenmate/releases/latest)**: `SendTo-ScreenMate-<version>.apk` is the Sender, `ScreenMate-Receiver-<version>.apk` the Receiver.
 
+### Updating from inside the apps
+When opened, at most once a day, each app checks whether there's a new version and offers to install it. **Check for updates** in its settings checks right away. The first time, Android asks to allow the app to install apps. Versions up to v1.5.0 don't have this: update them with Obtainium or by hand.
+
 > [!IMPORTANT]
 > **AI-Generated Project:** This entire project, including the logic for background persistence, QR configuration, and UI, was designed and developed by AI.
 
@@ -107,6 +110,7 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **Delivery confirmations** contain only the id of the received message, nothing about its content.
 - **Self-hosting:** you can run your own [ntfy server](https://docs.ntfy.sh/install/) and enter its address in both apps.
 - **MacroDroid mode:** the Sender can also call a MacroDroid webhook instead of ntfy. In that mode there is no encryption and no delivery confirmation.
+- **Update checks:** the apps ask GitHub for this repository's latest release. The request contains nothing about you or what you share.
 - No accounts, no registration.
 
 ---
@@ -121,18 +125,19 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 ---
 
 ## 👩‍💻 For developers
-- **Modules:** `:sender` and `:receiver`, two separate Android apps.
+- **Modules:** `:sender` and `:receiver`, two separate Android apps, and `:updater`, the in-app updater they share.
 - **Stack:** Kotlin, Jetpack Compose (Material 3), OkHttp, DataStore, ZXing. Min SDK 24, target SDK 37.
 - **Protocol:**
   - The Sender publishes `{"url": ..., "title": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on.
   - The Receiver streams `https://<server>/<topic>/json` and resumes after a disconnection with `since=<last message id>`.
   - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
 - **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). The notification opens `ChooserActivity` too, which runs the shortcut set for it (`NotificationTap`) or else opens `MainActivity`: only an activity closes the notification shade. Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
+- **In-app updater:** adapted from the one in [MicroG RE](https://github.com/MorpheApp/MicroG-RE) by Morphe (Apache License 2.0, in `updater/LICENSE`); each file taken from it says what changed. It reads the latest GitHub release, downloads the APK whose name starts with the app's `update_asset_prefix` string, checks that it's signed with the installed app's key and opens Android's installer.
 - **Build:** `./gradlew assembleDebug`
 - **Tests and lint:** `./gradlew testDebugUnitTest lintDebug`
 
 ### 🚢 Releasing
-GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release, named `SendTo-ScreenMate-<tag>.apk` and `ScreenMate-Receiver-<tag>.apk`. Obtainium tells the two apps apart by these names (the `SendTo` and `Receiver` filters above): renaming them breaks its updates.
+GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release, named `SendTo-ScreenMate-<tag>.apk` and `ScreenMate-Receiver-<tag>.apk`. Obtainium and the in-app updater tell the two apps apart by these names (the `SendTo` and `Receiver` filters above, and `update_asset_prefix`): renaming them breaks the updates, also for the versions already installed.
 
 **Signing:** the workflow reads the keystore from these repository secrets:
 - `SIGNING_KEYSTORE_BASE64`: the keystore file, Base64-encoded
@@ -142,7 +147,7 @@ To sign local builds with the same key, so they install over the released APKs, 
 
 **For each release:**
 1. Bump `versionCode` and `versionName` in both `sender/build.gradle.kts` and `receiver/build.gradle.kts` (the two apps share the same version), then commit.
-2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs. Nothing in the build checks it against `versionName`, but Obtainium compares the two to tell whether the installed app is up to date: a tag that doesn't match keeps offering the update.
+2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs. Nothing in the build checks it against `versionName`, but Obtainium and the in-app updater compare the two to tell whether the installed app is up to date: a tag that doesn't match keeps offering the update.
 
 ---
 *Created by AI*

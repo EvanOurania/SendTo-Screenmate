@@ -68,6 +68,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.lifecycleScope
 import com.example.receiver.ui.theme.ReceiverTheme
+import com.example.updater.UpdatePrompt
+import com.example.updater.UpdateSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     MainScreen(openedFromNotification = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false))
+                    UpdatePrompt()
                 }
             }
         }
@@ -956,6 +959,10 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                 )
                             }
                         }
+
+                        // Section: Updates
+                        SectionHeader(stringResource(com.example.updater.R.string.update_section))
+                        SettingsGroupCard { UpdateSettings() }
 
                         // Section: Instructions
                         SectionHeader(stringResource(R.string.section_instructions))

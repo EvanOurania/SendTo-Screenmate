@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the name of the app's APK in the GitHub releases starts with: each app sets its own -->
+    <string name="update_asset_prefix" translatable="false" />
+
+    <string name="update_section">Updates</string>
+    <string name="update_installed_version">Installed version: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_new_version">New version: %1$s</string>
+    <string name="update_download_size">Download size: %1$s</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_ignore">Skip this version</string>
+    <string name="update_downloading_title">Downloading update…</string>
+    <string name="update_download_progress">%1$s of %2$s</string>
+    <string name="update_download_speed">%1$s/s</string>
+    <string name="update_permission_required_title">Permission required</string>
+    <string name="update_permission_required_message">To install updates, allow this app to install unknown apps in Android\'s settings, then come back here.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_up_to_date_title">You\'re up to date</string>
+    <string name="update_up_to_date_message">Version %1$s is the latest.</string>
+    <string name="update_check_failed">Could not check for updates. Check your connection and try again.</string>
+    <string name="update_failed_title">Update failed</string>
+    <string name="update_download_failed">Download failed. Check your connection and try again.</string>
+    <string name="update_signature_mismatch">The downloaded app isn\'t signed with the same key as the installed one, so Android can\'t update it.</string>
+    <string name="update_installer_failed">Could not open Android\'s installer.</string>
+    <string name="update_download_from_website">Open the download page</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_ok">OK</string>
+</resources>
