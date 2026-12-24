@@ -31,9 +31,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The links the Receiver hasn't confirmed yet, which [OutboxWorker] takes care of. Nothing if there are none. */
+/** The links not confirmed by their Receiver yet, which [OutboxWorker] takes care of. Nothing if there are none. */
 @Composable
-fun PendingLinks() {
+fun PendingLinks(repository: WebhookRepository) {
     val context = LocalContext.current
     val outbox = remember { OutboxRepository(context) }
     val scope = rememberCoroutineScope()
@@ -41,6 +41,7 @@ fun PendingLinks() {
     // Not the ones being sent right now: they'd show up for a moment each time
     val inFlight by MessageSender.inFlight.collectAsState()
     val pending = items.filter { it.id !in inFlight }
+    val receivers by repository.receivers.collectAsState(initial = emptyList())
     if (pending.isEmpty()) return
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -48,7 +49,12 @@ fun PendingLinks() {
     SettingsGroupCard {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             for (item in pending) {
-                PendingLinkRow(item, onRemove = { scope.launch { outbox.remove(setOf(item.id)) } })
+                PendingLinkRow(
+                    item,
+                    // With only one it goes without saying
+                    receiver = receivers.takeIf { it.size > 1 }?.firstOrNull { it.id == item.receiverId },
+                    onRemove = { scope.launch { outbox.remove(setOf(item.id)) } }
+                )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 0.5.dp,
@@ -71,8 +77,9 @@ fun PendingLinks() {
     }
 }
 
+/** [receiver]: the one it's for, null when there's no need to say it. */
 @Composable
-private fun PendingLinkRow(item: OutboxItem, onRemove: () -> Unit) {
+private fun PendingLinkRow(item: OutboxItem, receiver: PairedReceiver?, onRemove: () -> Unit) {
     // As in the Receiver's history
     val time = remember(item.createdAt) { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(item.createdAt)) }
     val status = when {
@@ -86,11 +93,19 @@ private fun PendingLinkRow(item: OutboxItem, onRemove: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = item.title,
+                text = item.title.ifBlank { item.data.trim() },
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (receiver != null) {
+                Text(
+                    text = stringResource(R.string.pending_for, shownName(receiver)),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = stringResource(status, time),
                 style = MaterialTheme.typography.bodySmall,

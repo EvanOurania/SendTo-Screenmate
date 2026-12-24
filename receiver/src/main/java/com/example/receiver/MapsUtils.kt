@@ -141,7 +141,8 @@ object MapsUtils {
     private fun coordinatesOnly(text: String): String? =
         COORDS_ONLY.find(text)?.let { "${it.groupValues[1]},${it.groupValues[2]}" }
 
-    private fun decode(text: String): String = try {
+    /** Without the %20 and the like that links are written with. */
+    fun decode(text: String): String = try {
         URLDecoder.decode(text, StandardCharsets.UTF_8.toString())
     } catch (_: Exception) {
         text

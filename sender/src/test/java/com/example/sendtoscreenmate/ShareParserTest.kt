@@ -29,11 +29,13 @@ class ShareParserTest {
     }
 
     @Test
-    fun testGenericTitles() {
-        assertEquals("Link", ShareParser.prepareSharedText("https://example.com").title)
-        assertEquals("Location", ShareParser.prepareSharedText("https://maps.app.goo.gl/abc").title)
+    fun testNoTitleIsMadeUp() {
+        // The Receiver shows its own words, in its language
+        assertEquals("", ShareParser.prepareSharedText("https://example.com").title)
+        assertEquals("", ShareParser.prepareSharedText("https://maps.app.goo.gl/abc").title)
+        assertEquals("", ShareParser.prepareSharedText("geo:41.89,12.49").title)
         assertEquals(
-            PreparedMessage("Buy milk", "Text Message"),
+            PreparedMessage("Buy milk", ""),
             ShareParser.prepareSharedText("Buy milk")
         )
     }
@@ -42,6 +44,6 @@ class ShareParserTest {
     fun testGeoLinks() {
         assertEquals("Colosseo", ShareParser.prepareSharedText("geo:0,0?q=41.89,12.49(Colosseo)").title)
         assertEquals("Via Roma 1, Milano", ShareParser.extractGeoLabel("geo:0,0?q=Via%20Roma%201%2C%20Milano"))
-        assertEquals(PreparedMessage("geo:41.89,12.49", "Position"), ShareParser.prepareGeoLink("geo:41.89,12.49"))
+        assertEquals(PreparedMessage("geo:41.89,12.49", ""), ShareParser.prepareGeoLink("geo:41.89,12.49"))
     }
 }

@@ -49,6 +49,11 @@ data class IncomingMessage(
         private val HTTP_LINK = Regex("https?://[^\\s\\n\\r]+")
         // It goes back to the Sender in a header of the receipt
         private val ID_FORMAT = Regex("^[A-Za-z0-9]{1,64}$")
+        // What Senders up to v1.6.0 call, in English, what they find no name for
+        private val GENERIC_TITLES = setOf("location", "position", "link", "text message")
+
+        /** [title], or blank if it's only a word for any link: [untitledLabel] says it in the device's language. */
+        fun withoutGenericTitle(title: String): String = if (title.trim().lowercase() in GENERIC_TITLES) "" else title
 
         /** Null when the message has no link or text in it. */
         fun parse(decryptedMessage: String): IncomingMessage? {
@@ -61,7 +66,7 @@ data class IncomingMessage(
                 try {
                     val msgJson = JSONObject(messageToParse)
                     targetUrl = msgJson.optString("url")
-                    displayTitle = msgJson.optString("title")
+                    displayTitle = withoutGenericTitle(msgJson.optString("title"))
                     id = msgJson.optString("id").takeIf { ID_FORMAT.matches(it) }
                     ageSeconds = msgJson.optLong("age").coerceAtLeast(0)
                 } catch (_: Exception) {
@@ -70,12 +75,8 @@ data class IncomingMessage(
             }
             if (targetUrl.isBlank()) return null
 
-            // If the title is blank or generic, try to extract it from the URL
-            val refinedTitle = if (displayTitle.isBlank() || displayTitle.lowercase() == "location") {
-                MapsUtils.extractPlaceName(targetUrl) ?: displayTitle
-            } else {
-                displayTitle
-            }
+            // Without a title, try to extract it from the URL
+            val refinedTitle = displayTitle.ifBlank { MapsUtils.extractPlaceName(targetUrl).orEmpty() }
 
             // Detect a Google Maps link anywhere in the message, and the cleanest URL for the navigators
             val rawMapsUrl = when {

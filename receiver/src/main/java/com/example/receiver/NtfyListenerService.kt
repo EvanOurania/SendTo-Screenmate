@@ -1,6 +1,5 @@
 package com.example.receiver
 
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +14,7 @@ import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -26,6 +26,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -60,6 +63,8 @@ class NtfyListenerService : Service() {
     // As ReceiverRepository.receivedLinkIds, up to date before they're saved
     private val receivedLinkIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var pendingAutoOpen: Job? = null
+    // The key that couldn't decrypt the last link, blank if it could: remembered through the reconnections
+    private var rejectedKey: String = ""
     private val networkAvailable = Channel<Unit>(Channel.CONFLATED)
 
     /**
@@ -83,7 +88,10 @@ class NtfyListenerService : Service() {
         }
 
         override fun onLost(network: Network) {
-            if (network == currentNetwork) currentNetwork = null
+            if (network != currentNetwork) return
+            currentNetwork = null
+            // The connection itself may take over a minute to notice. Back online, onAvailable reconnects
+            if (_status.value == ListenerStatus.Connected || _status.value == ListenerStatus.WrongKey) reportConnectionLost()
         }
     }
 
@@ -103,6 +111,7 @@ class NtfyListenerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        _status.value = ListenerStatus.Connecting
         acquireWakeLock()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, createNotification(getString(R.string.notification_start)))
@@ -183,6 +192,7 @@ class NtfyListenerService : Service() {
         listeningJob?.cancel()
         listeningJob = serviceScope.launch {
             Log.d("NtfyListener", "Coroutine started: fetching preferences")
+            _status.value = ListenerStatus.Connecting
             val repository = ReceiverRepository(this@NtfyListenerService)
             val historyRepo = HistoryRepository(this@NtfyListenerService)
             
@@ -208,10 +218,12 @@ class NtfyListenerService : Service() {
             }
 
             if (topic.isBlank()) {
+                _status.value = ListenerStatus.NoTopic
                 updateNotification(getString(R.string.notification_topic_not_set), isStatus = true)
                 return@launch
             }
             if (!ReceiverRepository.isValidTopic(topic)) {
+                _status.value = ListenerStatus.InvalidTopic
                 updateNotification(getString(R.string.notification_topic_invalid), isStatus = true)
                 return@launch
             }
@@ -223,8 +235,9 @@ class NtfyListenerService : Service() {
                 lastMessageId = persistedLastId
             }
 
-            var retryDelayMs = INITIAL_RETRY_DELAY_MS
+            val backoff = ReconnectBackoff()
             while (isActive) {
+                var connectedAt = 0L
                 try {
                     // Resume right after the last handled message. A message id is exclusive, while a
                     // timestamp is inclusive and would deliver the last message a second time.
@@ -247,15 +260,17 @@ class NtfyListenerService : Service() {
                         call.execute().use { response ->
                             if (!response.isSuccessful) {
                                 Log.e("NtfyListener", "HTTP Error: ${response.code}")
+                                _status.value = ListenerStatus.ServerError(response.code)
                                 updateNotification(getString(R.string.notification_server_error, response.code), isStatus = true)
-                                delay(10000)
                                 return@use
                             }
 
                             // Success! Update notification if we just reconnected
                             Log.d("NtfyListener", "Connection successful! Listening for stream...")
+                            connectedAt = SystemClock.elapsedRealtime()
+                            val isKeyRejected = secretKey.isNotBlank() && rejectedKey == secretKey
+                            _status.value = if (isKeyRejected) ListenerStatus.WrongKey else ListenerStatus.Connected
                             updateNotification(getString(R.string.notification_listening, topic, server))
-                            retryDelayMs = INITIAL_RETRY_DELAY_MS
 
                             val reader = response.body.source().inputStream().bufferedReader()
                             reader.let { br ->
@@ -268,21 +283,26 @@ class NtfyListenerService : Service() {
                                 }
                                 Log.d("NtfyListener", "Stream ended or coroutine inactive")
                             }
+                            if (isActive) reportConnectionLost() // The server closed it
                         }
                     } finally {
                         callGuard.cancel()
                     }
                 } catch (e: Exception) {
                     Log.e("NtfyListener", "Exception in connection loop", e)
-                    if (isActive) {
-                        updateNotification(getString(R.string.notification_conn_lost), isStatus = true)
-                        waitBeforeReconnect(retryDelayMs)
-                        // Space out retries while the server stays unreachable, to save battery
-                        retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_DELAY_MS)
-                    }
+                    if (isActive) reportConnectionLost()
+                }
+                if (isActive) {
+                    val connectedForMs = if (connectedAt > 0) SystemClock.elapsedRealtime() - connectedAt else 0
+                    waitBeforeReconnect(backoff.delayAfter(connectedForMs))
                 }
             }
         }
+    }
+
+    private fun reportConnectionLost() {
+        _status.value = ListenerStatus.ConnectionLost
+        updateNotification(getString(R.string.notification_conn_lost), isStatus = true)
     }
 
     private fun processLine(line: String, secretKey: String, receiptUrl: String) {
@@ -315,11 +335,16 @@ class NtfyListenerService : Service() {
                 
                 val decryptedMessage = if (secretKey.isNotBlank()) {
                     try {
-                        CryptoManager.decrypt(rawMessage, secretKey)
+                        CryptoManager.decrypt(rawMessage, secretKey).also {
+                            rejectedKey = ""
+                            _status.compareAndSet(ListenerStatus.WrongKey, ListenerStatus.Connected)
+                        }
                     } catch (_: Exception) {
                         if (CryptoManager.looksEncrypted(rawMessage)) {
                             // Encrypted with a different key: its content is unreadable, don't try to open it
                             Log.w("NtfyListener", "Ignoring message encrypted with a different secret key")
+                            rejectedKey = secretKey
+                            _status.compareAndSet(ListenerStatus.Connected, ListenerStatus.WrongKey)
                             updateNotification(getString(R.string.notification_message_rejected), isStatus = true)
                             return
                         }
@@ -507,8 +532,9 @@ class NtfyListenerService : Service() {
             getString(R.string.notification_title)
         }
         
-        val notificationContent = if (!lastReceivedTitle.isNullOrBlank()) {
-            lastReceivedTitle!!
+        val lastUrl = lastReceivedUrl
+        val notificationContent = if (lastUrl != null) {
+            lastReceivedTitle.orEmpty().ifBlank { getString(untitledLabel(lastUrl)) }
         } else if (!isStatus && content.isNotBlank()) {
             content
         } else {
@@ -610,6 +636,7 @@ class NtfyListenerService : Service() {
             // Not registered
         }
         serviceJob.cancel()
+        _status.value = ListenerStatus.Stopped
         wakeLock?.let {
             if (it.isHeld) it.release()
         }
@@ -626,23 +653,14 @@ class NtfyListenerService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = 24 * 60 * 60 * 1000L
         private const val WAKE_LOCK_RENEW_INTERVAL_MS = 12 * 60 * 60 * 1000L
         private const val BURST_DEBOUNCE_MS = 500L
-        private const val INITIAL_RETRY_DELAY_MS = 5_000L
-        private const val MAX_RETRY_DELAY_MS = 60_000L
         // Links older than this (e.g. sent while the device was off) go to history but don't open by themselves
         private const val MAX_AUTO_OPEN_AGE_SECONDS = 30 * 60L
         // Must match NtfyDelivery.RECEIPT_TOPIC_SUFFIX in the Sender
         private const val DELIVERY_RECEIPT_TOPIC_SUFFIX = "_ack"
         private const val DELIVERY_RECEIPT_MAX_AGE_SECONDS = 60L
 
-        @Suppress("DEPRECATION")
-        fun isRunning(context: Context): Boolean {
-            val manager = context.getSystemService(ACTIVITY_SERVICE) as ActivityManager
-            for (service in manager.getRunningServices(Int.MAX_VALUE)) {
-                if (NtfyListenerService::class.java.name == service.service.className) {
-                    return true
-                }
-            }
-            return false
-        }
+        private val _status = MutableStateFlow<ListenerStatus>(ListenerStatus.Stopped)
+        /** Kept here for the settings, which are in the same process: with the process gone, so is the service. */
+        val status: StateFlow<ListenerStatus> = _status.asStateFlow()
     }
 }

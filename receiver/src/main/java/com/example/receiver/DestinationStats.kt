@@ -80,7 +80,7 @@ class DestinationStatsRepository(private val context: Context) {
                 val obj = array.getJSONObject(i)
                 DestinationStat(
                     url = obj.optString("url"),
-                    title = obj.optString("title"),
+                    title = IncomingMessage.withoutGenericTitle(obj.optString("title")),
                     lastOpenedAt = obj.optLong("lastOpenedAt"),
                     lastReceivedAt = obj.optLong("lastReceivedAt"),
                     uses = obj.optInt("uses"),

@@ -66,6 +66,21 @@ object HomeShortcuts {
     }
 
     /**
+     * Deleted earlier and now back from a file (see [BackupFile]): those whose greyed out icon is still
+     * on the Home screen (see [disable]) work again.
+     */
+    fun enableAgain(context: Context, shortcuts: List<HomeShortcut>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val disabledIds = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .filterNot { it.isEnabled }
+            .map { it.id }
+            .toSet()
+        val disabled = shortcuts.filter { it.id in disabledIds }
+        disabled.forEach { enable(context, it) }
+        update(context, disabled) // They may have been different when they were deleted
+    }
+
+    /**
      * "Add to Home screen" on a favorite or a history entry: the place's shortcut, made the first time,
      * with the favorite's own icon ([icon]) if it has one.
      */

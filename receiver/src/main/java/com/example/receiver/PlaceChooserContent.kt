@@ -293,7 +293,7 @@ private fun PlaceOption(place: Destination, icon: ShortcutIcon?, section: ShownS
             PlaceIcon(icon, fallback = sourceIcon(section.source), fallbackColor = section.iconColor, fallbackSize = 28.dp)
             Spacer(modifier = Modifier.width(16.dp))
             Text(
-                text = place.title.ifBlank { stringResource(R.string.history_untitled) },
+                text = place.title.ifBlank { stringResource(untitledLabel(place.url)) },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

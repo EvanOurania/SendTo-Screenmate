@@ -22,14 +22,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +57,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -70,13 +66,8 @@ import androidx.lifecycle.lifecycleScope
 import com.example.receiver.ui.theme.ReceiverTheme
 import com.example.updater.UpdatePrompt
 import com.example.updater.UpdateSettings
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -201,137 +192,6 @@ fun MainScreen(openedFromNotification: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarHostState) {
-    val context = LocalContext.current
-    val repository = remember { HistoryRepository(context) }
-    // Null until loaded, so that "no history" doesn't flash at startup
-    val loadedHistoryItems by repository.historyItems.collectAsState(initial = null)
-    val historyItems = loadedHistoryItems.orEmpty()
-    val deletedMessage = stringResource(R.string.history_item_deleted)
-    val undoLabel = stringResource(R.string.undo)
-    val addedToFavoritesMessage = stringResource(R.string.added_to_favorites)
-    val alreadyInFavoritesMessage = stringResource(R.string.already_in_favorites)
-    val favoritesRepository = remember { FavoritesRepository(context) }
-    val favorites by favoritesRepository.favorites.collectAsState(initial = emptyList())
-    val favoriteUrls = remember(favorites) { favorites.map { it.url }.toSet() }
-    val scope = rememberCoroutineScope()
-
-    // The entry put back with Undo, which opens instead of just appearing
-    var restoredKey by remember { mutableStateOf<String?>(null) }
-
-    fun deleteWithUndo(item: HistoryItem) {
-        scope.launch {
-            repository.removeHistoryItem(item)
-            // Undo is offered for the last deletion only
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                message = deletedMessage,
-                actionLabel = undoLabel,
-                duration = SnackbarDuration.Short
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                restoredKey = item.listKey
-                repository.restoreHistoryItem(item)
-            }
-        }
-    }
-
-    fun addToFavorites(item: HistoryItem) {
-        scope.launch {
-            val isAdded = favoritesRepository.add(item.title, item.url)
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(if (isAdded) addedToFavoritesMessage else alreadyInFavoritesMessage)
-        }
-    }
-
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var showClearConfirm by remember { mutableStateOf(false) }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.clear_history_confirm_title)) },
-            text = { Text(stringResource(R.string.clear_history_confirm_msg)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch { repository.clearHistory() }
-                        showClearConfirm = false
-                    }
-                ) {
-                    Text(stringResource(R.string.btn_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.btn_cancel))
-                }
-            }
-        )
-    }
-
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.section_history), fontWeight = FontWeight.Medium) },
-                actions = {
-                    if (historyItems.isNotEmpty()) {
-                        IconButton(onClick = { showClearConfirm = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.btn_clear_history))
-                        }
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
-        }
-    ) { scaffoldPadding ->
-        if (loadedHistoryItems == null) {
-            // Loading
-        } else if (historyItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(scaffoldPadding)
-                    .padding(navigationPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(stringResource(R.string.no_history), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // Add top bar padding (scaffoldPadding) and nav bar padding (navigationPadding)
-                contentPadding = PaddingValues(
-                    top = scaffoldPadding.calculateTopPadding() + 16.dp,
-                    bottom = navigationPadding.calculateBottomPadding() + 32.dp,
-                    start = 16.dp,
-                    end = 16.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                items(historyItems, key = { it.listKey }) { item ->
-                    // Swiped to the right it's deleted, to the left it's added to the favorites
-                    SwipeableCard(
-                        onDelete = { deleteWithUndo(item) },
-                        // The entries below move smoothly. No fading in: an entry put back opens instead
-                        modifier = Modifier.animateItem(fadeInSpec = null),
-                        action = SwipeAction.ADD_TO_FAVORITES,
-                        onAction = { addToFavorites(item) },
-                        isRestored = item.listKey == restoredKey
-                    ) {
-                        HistoryItemCard(item, isFavorite = item.url in favoriteUrls) {
-                            openSavedLink(context, item.url, item.title)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Marked as sensitive, so that Android 13+ doesn't show it in its clipboard preview. */
 private fun copySecret(context: Context, text: String) {
     val clip = ClipData.newPlainText("encryption key", text)
@@ -359,61 +219,6 @@ private fun startListenerService(context: Context) {
     }
 }
 
-// A history entry is a link received at a time: the same link may come more than once
-private val HistoryItem.listKey get() = "$url|$timestamp"
-
-/** Long-pressing a place shows [SavedLinkMenu]. */
-@Composable
-fun HistoryItemCard(item: HistoryItem, isFavorite: Boolean, onClick: () -> Unit) {
-    val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
-    val dateStr = remember(item.timestamp) { sdf.format(Date(item.timestamp)) }
-    var showMenu by remember { mutableStateOf(false) }
-
-    Box {
-        Card(
-            modifier = Modifier.fillMaxWidth().combinedClickable(
-                onClick = onClick,
-                // The menu has nothing for web links and text
-                onLongClick = if (MapsUtils.isLocationLink(item.url)) ({ showMenu = true }) else null
-            ),
-            colors = CardDefaults.cardColors(containerColor = savedLinkCardColor())
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        text = item.title.ifBlank { stringResource(R.string.history_untitled) },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        // Apart from the star and the time, also when it fills the row
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    if (isFavorite) {
-                        Icon(
-                            Icons.Default.Star,
-                            contentDescription = stringResource(R.string.in_favorites),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 4.dp).size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = dateStr,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = item.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2
-                )
-            }
-        }
-        SavedLinkMenu(expanded = showMenu, onDismiss = { showMenu = false }, url = item.url, title = item.title)
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReceiverScreen(navigationPadding: PaddingValues) {
@@ -424,20 +229,13 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
 
     var isBatteryOptimized by remember { mutableStateOf(value = false) }
     var canDrawOverlays by remember { mutableStateOf(value = false) }
-    var isServiceRunning by remember { mutableStateOf<Boolean?>(null) } // THE FIX: null means "checking"
+    val listenerStatus by NtfyListenerService.status.collectAsState()
     var showGenerateDialog by remember { mutableStateOf(false) }
 
     fun checkPermissions() {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         isBatteryOptimized = !powerManager.isIgnoringBatteryOptimizations(context.packageName)
         canDrawOverlays = Settings.canDrawOverlays(context)
-    }
-
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            isServiceRunning = NtfyListenerService.isRunning(context)
-            delay(1000)
-        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -480,7 +278,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
 
     // THE MASTER FIX: Data is ready only when all essential flows have emitted at least once
     val isSettingsReady = savedTopicNullable != null && savedServerNullable != null && 
-                         savedKeyNullable != null && savedAutoOpenDelayNullable != null && isServiceRunning != null &&
+                         savedKeyNullable != null && savedAutoOpenDelayNullable != null &&
                          textFieldsLoaded
 
     val savedTopic = savedTopicNullable ?: ""
@@ -533,7 +331,7 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
             repository.saveNtfyConfig(newTopic, server)
             repository.saveSecretKey(newKey)
             // A running service reconnects by itself when the settings change
-            if (isServiceRunning != true) {
+            if (listenerStatus == ListenerStatus.Stopped) {
                 startListenerService(context)
                 Toast.makeText(context, R.string.save_success, Toast.LENGTH_SHORT).show()
             }
@@ -583,95 +381,24 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                 enter = fadeIn(animationSpec = tween(durationMillis = 500))
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // THE ORIGINAL BANNER DESIGN (Restored exactly)
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isServiceRunning == true) 
-                                MaterialTheme.colorScheme.primary 
-                            else 
-                                MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                        shape = RoundedCornerShape(0.dp), // NO rounded corners
-                        modifier = Modifier.fillMaxWidth().zIndex(1f) // Edge to edge
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .background(
-                                            color = if (isServiceRunning == true) Color(0xFF4CAF50) else Color(0xFFF44336) ,
-                                            shape = CircleShape
-                                        )
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (isServiceRunning == true) R.string.service_running else R.string.service_not_running
-                                    ),
-                                    color = if (isServiceRunning == true) 
-                                        MaterialTheme.colorScheme.onPrimary 
-                                    else 
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                    ListenerStatusBar(
+                        status = listenerStatus,
+                        onStart = {
+                            scope.launch {
+                                repository.saveNtfyConfig(topic, server)
+                                repository.saveSecretKey(secretKey)
+                                startListenerService(context)
+                                Toast.makeText(context, R.string.save_success, Toast.LENGTH_SHORT).show()
                             }
-
-                            if (isServiceRunning == false) {
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            repository.saveNtfyConfig(topic, server)
-                                            repository.saveSecretKey(secretKey)
-                                            startListenerService(context)
-                                            Toast.makeText(context, R.string.save_success, Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    modifier = Modifier.height(48.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondary,
-                                        contentColor = MaterialTheme.colorScheme.onSecondary
-                                    ),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.btn_start),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
-                                }
-                            } else if (isServiceRunning == true) {
-                                Button(
-                                    onClick = {
-                                        val intent = Intent(context, NtfyListenerService::class.java).apply {
-                                            action = NtfyListenerService.ACTION_STOP
-                                        }
-                                        context.startService(intent)
-                                        Toast.makeText(context, R.string.stop_ntfy, Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.height(48.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                    ),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.btn_stop),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
-                                }
+                        },
+                        onStop = {
+                            val intent = Intent(context, NtfyListenerService::class.java).apply {
+                                action = NtfyListenerService.ACTION_STOP
                             }
+                            context.startService(intent)
+                            Toast.makeText(context, R.string.stop_ntfy, Toast.LENGTH_SHORT).show()
                         }
-                    }
+                    )
 
                     // Scrollable part of the settings
                     Column(
@@ -963,6 +690,10 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                                 )
                             }
                         }
+
+                        // Section: Backup
+                        SectionHeader(stringResource(R.string.section_backup))
+                        SettingsGroupCard { BackupSettings() }
 
                         // Section: Updates
                         SectionHeader(stringResource(com.example.updater.R.string.update_section))

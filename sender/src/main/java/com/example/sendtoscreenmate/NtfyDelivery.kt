@@ -13,8 +13,10 @@ import okhttp3.Response
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** Where the Receiver listens, as set when pairing. */
+/** Where a Receiver listens, as set when pairing (see [PairedReceiver.toConfig]). */
 data class NtfyConfig(
+    /** Which links in the outbox are for it. */
+    val receiverId: String,
     val serverUrl: String,
     val topic: String,
     /** Null: encryption is turned off. */
@@ -24,11 +26,17 @@ data class NtfyConfig(
      * from its receipts: an older one (up to v1.6.0) would open the same link twice, so it's never sent again.
      */
     val receiverKnowsIds: Boolean,
-)
+) {
+    /**
+     * Tells apart the links sent with this pairing from those sent with an earlier one of the same
+     * Receiver. Of the key only a hash: that's enough, and the key itself isn't kept twice.
+     */
+    val pairing: String get() = "$serverUrl/$topic#${secretKey.hashCode()}"
+}
 
 /**
- * Sends links through ntfy, and again until the Receiver confirms them: they're kept in the [outbox]
- * for that. [onReceiverKnowsIds]: see [NtfyConfig.receiverKnowsIds].
+ * Sends links to one Receiver through ntfy, and again until it confirms them: they're kept in the
+ * [outbox] for that. [onReceiverKnowsIds]: see [NtfyConfig.receiverKnowsIds].
  */
 class NtfyDelivery(
     private val config: NtfyConfig,
@@ -78,9 +86,9 @@ class NtfyDelivery(
     }
 
     /**
-     * Drops the links confirmed in the meantime, sends those that never left and sends again those the
-     * server is about to delete. True when there's nothing more to retry. [inFlight]: gives the ids of
-     * the links that [send] is taking care of right now.
+     * Drops the links confirmed in the meantime, sends those that never left (or that left with an
+     * earlier pairing) and sends again those the server is about to delete. True when there's nothing
+     * more to retry. [inFlight]: gives the ids of the links that [send] is taking care of right now.
      */
     suspend fun deliverPending(inFlight: () -> Set<String> = { emptySet() }): Boolean = withContext(Dispatchers.IO) {
         // Before and after reading the outbox: [send] may start or end in the meantime
@@ -88,8 +96,8 @@ class NtfyDelivery(
         val items = outbox.items.first()
         val skipped = inFlightBefore + inFlight()
         val (published, unpublished) = items
-            .filter { it.id !in skipped && it.isRetried(now()) }
-            .partition { it.isPublished }
+            .filter { isRetriedHere(it) && it.id !in skipped }
+            .partition { it.isPublishedTo(config.pairing) }
 
         // Null: the server can't be reached, so nothing is known about them
         val unconfirmed = dropConfirmed(published).orEmpty()
@@ -107,8 +115,11 @@ class NtfyDelivery(
             delay(receiptTimeoutMs) // For the Receiver to answer, if it's online
             dropConfirmed(sentNow)
         }
-        outbox.items.first().none { it.isRetried(now()) }
+        outbox.items.first().none { isRetriedHere(it) }
     }
+
+    /** Only the links for this Receiver: the others have a delivery of their own. */
+    private fun isRetriedHere(item: OutboxItem): Boolean = item.receiverId == config.receiverId && item.isRetried(now())
 
     /** Removes the ones of [items] with a receipt from the outbox, and returns the others. Null if it couldn't check. */
     private suspend fun dropConfirmed(items: List<OutboxItem>): List<OutboxItem>? {
@@ -152,6 +163,7 @@ class NtfyDelivery(
         val lifetimeSeconds = (answer.optLong("expires") - answer.optLong("time")).coerceAtLeast(0)
         item.copy(
             publishedAt = publishedAt,
+            publishedTo = config.pairing,
             messageId = answer.optString("id"),
             expiresAt = publishedAt + lifetimeSeconds * 1000,
         ).also { outbox.update(it) }
@@ -207,7 +219,7 @@ class NtfyDelivery(
         // The Receiver publishes a receipt for each message on "<topic>_ack": the message's id, with the
         // link's id as the title. Must match NtfyListenerService.sendDeliveryReceipt in the Receiver.
         private const val RECEIPT_TOPIC_SUFFIX = "_ack"
-        private const val RECEIPT_TIMEOUT_MS = 10_000L
+        const val RECEIPT_TIMEOUT_MS = 10_000L
 
         private val client = OkHttpClient()
     }

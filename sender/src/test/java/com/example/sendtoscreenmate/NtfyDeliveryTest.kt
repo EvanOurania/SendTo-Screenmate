@@ -1,6 +1,8 @@
 package com.example.sendtoscreenmate
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,8 @@ class NtfyDeliveryTest {
     private var now = 1_000_000_000L
     private var learnedReceiverKnowsIds = false
     private val published = CopyOnWriteArrayList<JSONObject>()
+    // The topic of each of them
+    private val publishedTopics = CopyOnWriteArrayList<String>()
     private val receipts = CopyOnWriteArrayList<String>()
 
     @Before
@@ -51,8 +55,10 @@ class NtfyDeliveryTest {
         executor = Executors.newCachedThreadPool()
         server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         server.executor = executor
-        server.createContext("/topic") { exchange -> exchange.handle { publish(it) } }
-        server.createContext("/topic_ack/json") { exchange -> exchange.handle { sendReceipts(it) } }
+        for (topic in listOf("topic", "other")) {
+            server.createContext("/$topic") { exchange -> exchange.handle { publish(it) } }
+            server.createContext("/${topic}_ack/json") { exchange -> exchange.handle { sendReceipts(it) } }
+        }
         server.start()
     }
 
@@ -74,6 +80,7 @@ class NtfyDeliveryTest {
     }
 
     private fun publish(exchange: HttpExchange) {
+        publishedTopics += exchange.requestURI.path.removePrefix("/")
         published += JSONObject(exchange.requestBody.readBytes().decodeToString())
         val messageId = "message${published.size}"
         if (receiver != FakeReceiver.OFFLINE) confirm(messageId, published.last())
@@ -104,16 +111,28 @@ class NtfyDeliveryTest {
         } while (!isPoll)
     }
 
-    private fun delivery(receiverKnowsIds: Boolean = true) = NtfyDelivery(
-        NtfyConfig("http://${server.address.hostString}:${server.address.port}", "topic", secretKey = null, receiverKnowsIds),
+    private val serverUrl get() = "http://${server.address.hostString}:${server.address.port}"
+
+    private fun delivery(receiverKnowsIds: Boolean = true, topic: String = "topic") = NtfyDelivery(
+        NtfyConfig(RECEIVER_ID, serverUrl, topic, secretKey = null, receiverKnowsIds),
         outbox,
         onReceiverKnowsIds = { learnedReceiverKnowsIds = true },
         receiptTimeoutMs = 300,
         now = { now },
     )
 
-    private fun newItem(title: String = "Colosseo") =
-        OutboxItem.create("https://maps.app.goo.gl/abc", title, now).also { runBlocking { outbox.add(it) } }
+    private fun newItem(title: String = "Colosseo", receiverId: String = RECEIVER_ID) =
+        OutboxItem.create(receiverId, "https://maps.app.goo.gl/abc", title, now).also { runBlocking { outbox.add(it) } }
+
+    /** Paired with these Receivers, without encryption. */
+    private fun repository(vararg receivers: PairedReceiver) = WebhookRepository(
+        PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "settings.preferences_pb") }.also { dataStore ->
+            runBlocking { dataStore.edit { it[stringPreferencesKey("receivers")] = PairedReceiver.listToJson(receivers.toList()) } }
+        }
+    )
+
+    private fun receiver(id: String, topic: String, serverUrl: String = this.serverUrl) =
+        PairedReceiver(id, number = 1, serverUrl = serverUrl, topic = topic, isEncryptionEnabled = false)
 
     private fun pending() = runBlocking { outbox.items.first() }
 
@@ -236,8 +255,104 @@ class NtfyDeliveryTest {
     fun longestTextThatFitsStillFitsWhenSentAgain() {
         // The limit is on what is sent, with the id and the age
         val title = "Text Message"
-        val longest = (3000..4096).last { delivery().fits(OutboxItem.create("a".repeat(it), title, now)) }
-        val item = OutboxItem.create("a".repeat(longest), title, now)
+        val longest = (3000..4096).last { delivery().fits(OutboxItem.create(RECEIVER_ID, "a".repeat(it), title, now)) }
+        val item = OutboxItem.create(RECEIVER_ID, "a".repeat(longest), title, now)
         assertTrue(item.toPayload(now + TimeUnit.DAYS.toMillis(30)).length <= 4096)
+    }
+
+    @Test
+    fun linkFollowsAReceiverPairedAgain() = runBlocking {
+        receiver = FakeReceiver.OFFLINE
+        val item = newItem()
+        assertEquals(SendResult.NOT_CONFIRMED, delivery().send(item))
+
+        // Nothing is known about the Receiver yet, but the link was never sent with this pairing
+        receiver = FakeReceiver.CURRENT
+        assertTrue(delivery(receiverKnowsIds = false, topic = "other").deliverPending())
+        assertTrue(pending().isEmpty())
+        assertEquals(listOf("topic", "other"), publishedTopics)
+        assertEquals(listOf(item.id, item.id), published.map { it.getString("id") })
+    }
+
+    @Test
+    fun topicChangedByMistakeAndPutBackDoesNotSendTwice() = runBlocking {
+        now = System.currentTimeMillis()
+        val repository = repository(receiver("a", "topic"))
+        receiver = FakeReceiver.OFFLINE
+        newItem(receiverId = "a")
+        assertFalse(MessageSender.deliverPending(repository, outbox, receiptTimeoutMs = 300))
+        assertEquals(1, published.size)
+
+        // An older Receiver would open it again
+        repository.updateReceiver("a") { it.copy(topic = "topicc") }
+        repository.updateReceiver("a") { it.copy(topic = "topic") }
+        assertFalse(MessageSender.deliverPending(repository, outbox, receiptTimeoutMs = 300))
+        assertEquals(1, published.size)
+    }
+
+    @Test
+    fun newKeyIsANewPairing() {
+        val config = NtfyConfig(RECEIVER_ID, "https://ntfy.sh", "topic", secretKey = "one", receiverKnowsIds = true)
+        val item = newItem().copy(publishedAt = now, publishedTo = config.pairing)
+        assertTrue(item.isPublishedTo(config.copy(receiverKnowsIds = false).pairing))
+        assertFalse(item.isPublishedTo(config.copy(secretKey = "two").pairing))
+        assertFalse(item.isPublishedTo(config.copy(topic = "other").pairing))
+    }
+
+    @Test
+    fun eachReceiverGetsItsOwnLinks() = runBlocking {
+        now = System.currentTimeMillis()
+        val repository = repository(receiver("a", "topic"), receiver("b", "other"))
+        newItem("For A", "a")
+        newItem("For B", "b")
+        newItem("For A too", "a")
+
+        assertTrue(MessageSender.deliverPending(repository, outbox, receiptTimeoutMs = 300))
+        assertTrue(pending().isEmpty())
+        assertEquals(listOf("For A", "For A too", "For B"), published.map { it.getString("title") })
+        assertEquals(listOf("topic", "topic", "other"), publishedTopics)
+        // Learned from the receipts, for both
+        assertTrue(repository.receivers.first().all { it.knowsIds })
+    }
+
+    @Test
+    fun oneReceiverDoesNotHoldBackTheOthers() = runBlocking {
+        now = System.currentTimeMillis()
+        val repository = repository(
+            receiver("unreachable", "topic", serverUrl = "http://127.0.0.1:1"),
+            receiver("badly typed", "not a topic"),
+            receiver("no server", "topic", serverUrl = ""),
+            receiver("fine", "other"),
+        )
+        val waiting = listOf("unreachable", "badly typed", "no server").map { newItem(receiverId = it) }
+        newItem(receiverId = "fine")
+
+        assertFalse(MessageSender.deliverPending(repository, outbox, receiptTimeoutMs = 300))
+        assertEquals(waiting, pending())
+        assertEquals(listOf("other"), publishedTopics)
+    }
+
+    @Test
+    fun removedReceiverTakesItsLinksAway() = runBlocking {
+        now = System.currentTimeMillis()
+        val repository = repository(receiver("a", "topic"), receiver("b", "other"))
+        newItem(receiverId = "a")
+        val kept = newItem(receiverId = "b")
+
+        MessageSender.removeReceiver(repository, outbox, "a")
+        assertEquals(listOf(kept), pending())
+        assertEquals(listOf("b"), repository.receivers.first().map { it.id })
+    }
+
+    @Test
+    fun linksSavedWithoutAReceiverGoToTheFirst() {
+        val item = newItem(receiverId = "a").copy(publishedAt = 5, publishedTo = "x", messageId = "m", expiresAt = 9)
+        assertEquals(item, OutboxItem.fromJson(item.toJson()))
+        val older = item.toJson().apply { remove("receiverId") }
+        assertEquals(PairedReceiver.FIRST_ID, OutboxItem.fromJson(older).receiverId)
+    }
+
+    private companion object {
+        const val RECEIVER_ID = "receiver"
     }
 }

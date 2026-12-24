@@ -74,7 +74,7 @@ data class HomeShortcut(
     /** The name on the Home screen: never empty, which Android refuses. */
     fun label(context: Context): String = name.ifBlank {
         when (kind) {
-            ShortcutKind.PLACE -> destination?.title?.ifBlank { null } ?: context.getString(R.string.history_untitled)
+            ShortcutKind.PLACE -> destination?.title?.ifBlank { null } ?: context.getString(R.string.untitled_place)
             ShortcutKind.CHOOSER -> context.getString(R.string.choose_place_title)
         }
     }

@@ -24,9 +24,11 @@
     <string name="sent_ntfy">Sent to Screenmate!</string>
     <string name="error_ntfy">Error sending to Screenmate</string>
     <string name="delivered">✓ Received by the Receiver</string>
-    <string name="not_confirmed">Sent, but the Receiver hasn\'t confirmed yet. If needed, it\'s sent again by itself.</string>
-    <string name="queued">Can\'t reach the server: the link will be sent by itself as soon as possible</string>
+    <string name="not_confirmed">Sent, but not confirmed yet. If needed, it\'s sent again by itself.</string>
+    <string name="queued">Can\'t reach the server: the link will be sent as soon as possible</string>
+    <string name="send_to">Send to</string>
     <string name="section_pending">Waiting for the Receiver</string>
+    <string name="pending_for">For %1$s</string>
     <string name="pending_not_sent">%1$s · Not sent yet</string>
     <string name="pending_not_confirmed">%1$s · Not confirmed yet</string>
     <string name="pending_given_up">%1$s · Not delivered</string>
@@ -50,6 +52,20 @@
     <string name="scan_qr">Scan Receiver QR</string>
     <string name="encryption_key">Encryption key</string>
     <string name="invalid_key">Not a valid key: check that it\'s all there (44 characters). The one before stays in use.</string>
+    <string name="section_receivers">Paired screens</string>
+    <!-- Until the user gives it a name; %1$d: 1, 2... -->
+    <string name="receiver_default_name">Screen %1$d</string>
+    <string name="receiver_name_label">Name</string>
+    <string name="add_receiver">Add another screen</string>
+    <string name="add_receiver_msg">On the other screen, open the Receiver, go to its settings and tap \"Show QR code for the Sender\". Then scan the QR code with this phone. If you can\'t, enter the server, the topic and the key by hand.</string>
+    <string name="add_receiver_scan">Scan the QR code</string>
+    <string name="add_receiver_type">Enter by hand</string>
+    <string name="receiver_already_paired">This screen was already there: its pairing has been updated</string>
+    <string name="remove_receiver">Remove this screen</string>
+    <string name="remove_receiver_title">Remove \"%1$s\"?</string>
+    <string name="remove_receiver_msg">This phone won\'t send links to it anymore. The links still waiting for it are deleted. To use it again, you\'ll have to pair it again.</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_cancel">Cancel</string>
     <string name="section_input">Input</string>
     <string name="section_service">Service</string>
     <string name="section_configuration">Configuration</string>

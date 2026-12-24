@@ -131,7 +131,7 @@ private fun PlaceList(
             items(places, key = { it.url }) { place ->
                 ListItem(
                     headlineContent = {
-                        Text(place.title.ifBlank { stringResource(R.string.history_untitled) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(place.title.ifBlank { stringResource(untitledLabel(place.url)) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
                     supportingContent = {
                         Text(place.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)

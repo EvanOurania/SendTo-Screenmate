@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -92,6 +93,14 @@ fun openSavedLink(context: Context, url: String, title: String) {
         }
         else -> copyText(context, url)
     }
+}
+
+/** What to call a link (or a text) that has no title. */
+@StringRes
+fun untitledLabel(url: String): Int = when {
+    MapsUtils.isLocationLink(url) -> R.string.untitled_place
+    url.startsWith("http") -> R.string.untitled_web_page
+    else -> R.string.untitled_text
 }
 
 fun copyText(context: Context, text: String) {

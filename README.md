@@ -57,13 +57,14 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 - **Type or paste** a link, some text or an address and send it from the app.
 - **Delivery confirmation:** "✓ Received by the Receiver", or a warning if the Receiver is off or offline.
 - **Sends again by itself** what couldn't leave (e.g. no network) or wasn't confirmed, for 7 days, also with the app closed. The links still waiting are listed in the app, where you can try again right away or remove them.
+- **Several screens:** pair more than one Receiver and give each a name. The app then shows them above the text to send, with the last one used already chosen; when you share from another app, it asks which one to send to.
 - **End-to-end encryption** of everything you send.
 
 **Receiver (screen)**
 - **Opens places and routes by itself** in Waze, Google Maps or another map app, after a short countdown you can cancel. Web links open in the browser.
 - **Routes:** Waze navigates to the route's destination.
 - **Nothing gets lost:** links sent while the screen was off arrive once it's back online, even days later. Only the latest one opens by itself, and only if you sent it less than 30 minutes before; the others go to the history. A link sent again by the Sender is recognized: it neither opens nor goes to the history twice.
-- **History** of everything received, with place names, to reopen it with a tap. Swipe an entry to the right to delete it (*Undo* puts it back), to the left to add it to the favorites.
+- **History** of everything received, with place names, to reopen it with a tap. The magnifying glass searches it, also in the addresses written inside the links. Swipe an entry to the right to delete it (*Undo* puts it back), to the left to add it to the favorites.
 - **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. Swipe a favorite to the right to delete it (*Undo* puts it back), to the left to pin it (or unpin it). On wide screens the favorites and the history are side by side.
 - **Add a favorite by hand** with the **+** button in the Favorites: an address, coordinates or a link, with a name and an icon if you like. To change them later, long press the favorite and choose *Edit address or link*.
 - **An icon for each favorite:** long press it and choose *Change icon*, with the same choices as the shortcuts' icons (below). It also shows where a shortcut lets you choose among places, and on the shortcut made from that favorite with *Add to Home screen*.
@@ -75,9 +76,10 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
   - **Opens as the settings say, or its own way:** its own navigation apps, delay and Waze options. With a delay of 0 the place opens right away in the app set to open by itself (with *Ask Every Time*, the navigation app chooser shows up); otherwise the chooser counts down.
   - **Tap again to close:** where the launcher's app bar stays visible, tapping the shortcut again closes the window it opened (needs *Display over other apps*).
   - The Shortcuts screen lists them all, shows which are on the Home screen and puts back the ones taken off it. Tap one to edit it, swipe it to the right to delete it (its icon on the Home screen is greyed out). Renaming a favorite, or editing its address, changes it in the shortcuts too.
+- **Copy of the favorites and the shortcuts:** *Export* in the settings saves them in a file, with their icons and photos, and *Import* adds them back, for example on another device. What's already there stays as it is. The file doesn't contain the settings, the history or the pairing.
 - **Notification** with *Restart* and *Reopen last link* buttons. Tapping it opens the history or the favorites, or runs one of your shortcuts, as if tapped on the Home screen.
 - **Auto-copy** of what arrives to the clipboard.
-- **Always listening:** reconnects by itself when the network comes back or changes (Wi-Fi ↔ mobile data), and starts when the device boots or the app is updated.
+- **Always listening:** reconnects by itself when the network comes back or changes (Wi-Fi ↔ mobile data), and starts when the device boots or the app is updated. The bar at the top of the settings tells whether it's connected and, if not, what to do.
 
 ---
 
@@ -85,11 +87,13 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 1. **Install** the Sender on your phone and the Receiver on the screen.
 2. **On the Receiver:**
    - If the **"Enable Overlay"** and **"Disable Battery Optimization"** buttons appear, tap them and grant the permissions. They let the app open links from the background and keep it listening.
-   - Tap **"Generate Topic and Key"**. The listener starts by itself (green "Service is running") and the pairing QR code appears.
+   - Tap **"Generate Topic and Key"**. The listener starts by itself (green "Connected") and the pairing QR code appears.
 3. **On your phone:** open SendTo ScreenMate, go to **Sending Settings**, tap **"Scan Receiver QR"** and point the camera at the QR code. Server, topic and encryption key are filled in automatically. Without a camera, type them as the Receiver shows them.
 4. **Share!** In Google Maps pick a place or a route, tap **Share** and choose **SendTo ScreenMate**.
 
 To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver and scan it from each phone.
+
+To send to more screens from the same phone, set up the Receiver on each of them as above, then in **Sending Settings** tap **"Add another screen"** and scan its QR code, or enter its data by hand.
 
 ---
 
@@ -112,7 +116,8 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **ntfy.sh is a public server:** whoever knows a topic name can read its (encrypted) messages and publish to it. That's why the Receiver generates a random topic, and why you can turn on *Accept only encrypted messages*.
 - **Encryption can be turned off** in the Sender: links then travel in plain text, readable by anyone who knows the topic.
 - **Delivery confirmations** contain only the ids of the received message and link, nothing about their content.
-- **Links not confirmed yet** are kept on the phone, inside the Sender, until the Receiver confirms them or you remove them. They're left out of Android's backup.
+- **Links not confirmed yet** are kept on the phone, inside the Sender, until the Receiver confirms them or you remove them. Removing a screen from the Sender deletes those waiting for it. They're left out of Android's backup.
+- **The file made by *Export*** isn't encrypted: whoever opens it can read the addresses and the links of your favorites and shortcuts.
 - **Self-hosting:** you can run your own [ntfy server](https://docs.ntfy.sh/install/) and enter its address in both apps.
 - **MacroDroid mode:** the Sender can also call a MacroDroid webhook instead of ntfy. In that mode there is no encryption and no delivery confirmation, and nothing is sent again.
 - **Update checks:** the apps ask GitHub for this repository's latest release. The request contains nothing about you or what you share.
@@ -121,12 +126,13 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 ---
 
 ## 🧰 Troubleshooting
-- **"Sent, but the Receiver hasn't confirmed yet":** the Receiver is off, offline or its service is stopped. It will get the link when it's back online.
+- **"Sent, but not confirmed yet":** the Receiver is off, offline or its service is stopped. It will get the link when it's back online.
 - **A link sent more than 12 hours before the screen was turned on doesn't arrive:** update both apps. Up to v1.6.0 a link was sent only once, and ntfy.sh deletes messages after 12 hours. Then send a link with the Receiver on: from its confirmation the Sender learns that it can send links again.
 - **Links arrive but don't open by themselves:** on the Receiver, grant *Display over other apps* ("Enable Overlay").
+- **To see whether the Receiver can get links:** look at the bar at the top of its settings. "Connection lost" is about its network, "Wrong key" about the pairing.
 - **The Receiver stops listening after a while:** disable battery optimization for it. Some manufacturers add their own background limits: see [dontkillmyapp.com](https://dontkillmyapp.com).
 - **A shortcut doesn't appear on the Home screen (Xiaomi):** in the Receiver's app settings, under *Other permissions*, allow *Home screen shortcuts*.
-- **"Invalid topic" or "No encryption key" on the phone, or "Message ignored: wrong encryption key" on the Receiver:** scan the Receiver's QR code again.
+- **"Invalid topic" or "No encryption key" on the phone, or "Wrong key" on the Receiver:** scan the Receiver's QR code again.
 
 ---
 
@@ -134,10 +140,10 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **Modules:** `:sender` and `:receiver`, two separate Android apps, and `:updater`, the in-app updater they share.
 - **Stack:** Kotlin, Jetpack Compose (Material 3), OkHttp, DataStore, ZXing. Min SDK 24, target SDK 37.
 - **Protocol:**
-  - The Sender publishes `{"url": ..., "title": ..., "id": ..., "age": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on. `id` stays the same when the link is sent again; `age` is how many seconds before the user sent it (a duration, as the devices' clocks may differ). Versions up to v1.6.0 have neither.
+  - The Sender publishes `{"url": ..., "title": ..., "id": ..., "age": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on. `id` stays the same when the link is sent again; `age` is how many seconds before the user sent it (a duration, as the devices' clocks may differ). Versions up to v1.6.0 have neither. `title` is empty when the link has none: the Receiver then shows its own words for it, in its language.
   - The Receiver streams `https://<server>/<topic>/json` and resumes after a disconnection with `since=<last message id>`.
   - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`, with the link's `id` as the title. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
-  - Sending again: the Sender keeps each link in its outbox (`Outbox.kt`) until it's confirmed. `OutboxWorker` publishes those that never left, looks for the receipts that came later, and publishes a link again when ntfy is about to delete it (`expires` in its answer). It does the latter only after a receipt with a title, because a Receiver up to v1.6.0 would open the link twice.
+  - Sending again: the Sender keeps each link in its outbox (`Outbox.kt`) until it's confirmed. `OutboxWorker` publishes those that never left, looks for the receipts that came later, and publishes a link again when ntfy is about to delete it (`expires` in its answer). It does the latter only after a receipt with a title, because a Receiver up to v1.6.0 would open the link twice. Each Receiver has its own links in the outbox; after a new pairing, those still waiting for it are sent to the new topic, with the new key.
 - **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). The notification opens `ChooserActivity` too, which runs the shortcut set for it (`NotificationTap`) or else opens `MainActivity`: only an activity closes the notification shade. Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
 - **In-app updater:** adapted from the one in [MicroG RE](https://github.com/MorpheApp/MicroG-RE) by Morphe (Apache License 2.0, in `updater/LICENSE`); each file taken from it says what changed. It reads the latest GitHub release, downloads the APK whose name starts with the app's `update_asset_prefix` string, checks that it's signed with the installed app's key and opens Android's installer.
 - **Build:** `./gradlew assembleDebug`

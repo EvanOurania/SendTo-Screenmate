@@ -211,7 +211,7 @@ private fun FavoriteIconScreen(favorite: FavoriteItem, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     IconPickerScreen(
         initial = favorite.shownIcon,
-        label = favorite.title.ifBlank { stringResource(R.string.history_untitled) },
+        label = favorite.title.ifBlank { stringResource(untitledLabel(favorite.url)) },
         onDone = { icon ->
             scope.launch {
                 FavoritesRepository(context).setIcon(favorite.url, icon ?: ShortcutIcon())

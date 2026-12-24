@@ -27,6 +27,17 @@ class IncomingMessageTest {
     }
 
     @Test
+    fun testGenericTitleIsLeftOut() {
+        // Senders up to v1.6.0 send these, in English whatever the phone's language
+        for (title in listOf("Location", "Position", "Link", "Text Message")) {
+            val message = IncomingMessage.parse("""{"url":"https://maps.app.goo.gl/abc123","title":"$title"}""")!!
+            assertEquals("", message.displayTitle)
+            assertEquals("", message.refinedTitle)
+        }
+        assertEquals("Link Hotel", IncomingMessage.withoutGenericTitle("Link Hotel"))
+    }
+
+    @Test
     fun testParsePlainLinkAndGeoLink() {
         val web = IncomingMessage.parse("https://www.corriere.it")!!
         assertEquals("https://www.corriere.it", web.targetUrl)

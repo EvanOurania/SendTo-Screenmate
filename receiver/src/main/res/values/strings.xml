@@ -43,7 +43,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="notification_server_error">Server error (%1$d)</string>
     <string name="notification_channel_name">Listener service</string>
     <string name="error_opening_link">Error opening link</string>
-    <string name="history_untitled">Location/Link</string>
+    <string name="untitled_place">Location</string>
+    <string name="untitled_web_page">Web page</string>
+    <string name="untitled_text">Text</string>
     <string name="show_qr">Show QR code for the Sender</string>
     <string name="hide_qr">Hide QR code</string>
     <string name="encryption_key">Encryption key</string>
@@ -52,8 +54,18 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="notification_plain_rejected">Message ignored: not encrypted</string>
     <string name="pref_only_encrypted">Accept only encrypted messages</string>
     <string name="pref_only_encrypted_note">Ignore links sent with encryption turned off in the Sender. Needs a key (\"Generate Topic and Key\").</string>
-    <string name="service_running">Service is running</string>
     <string name="service_not_running">Service is NOT running</string>
+    <string name="status_stopped_advice">Links don\'t arrive until you start it.</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_wrong_key">Wrong key</string>
+    <string name="status_wrong_key_advice">The last link was encrypted with another key. Scan the QR code again with the phone.</string>
+    <string name="status_connection_lost">Connection lost</string>
+    <string name="status_connection_lost_advice">The app tries again by itself. Check this device\'s network.</string>
+    <string name="status_server_error_advice">The app tries again by itself. If it goes on, check the server\'s address.</string>
+    <string name="status_no_topic_advice">Tap \"Generate Topic and Key\" to start.</string>
+    <string name="status_invalid_topic">Invalid topic</string>
+    <string name="status_invalid_topic_advice">Use only letters, numbers, - and _.</string>
     <string name="copy_to_clipboard">Auto-copy to clipboard</string>
     <string name="copy_note">Automatically copy received text to clipboard</string>
     <string name="section_permissions">Permissions</string>
@@ -62,6 +74,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="section_history">History</string>
     <string name="btn_clear_history">Clear History</string>
     <string name="no_history">No items in history yet</string>
+    <string name="search_history">Search the history</string>
+    <string name="clear_search">Clear the search</string>
+    <string name="no_search_results">Nothing found in the history</string>
     <string name="delete_history_item">Delete</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_history_and_favorites">Favorites &amp; History</string>
@@ -251,4 +266,28 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="pref_show_restart">Show Restart Button</string>
     <string name="pref_show_stop">Show Stop Button</string>
     <string name="pref_show_reopen">Show Reopen Button</string>
+
+    <string name="section_backup">Copy of Favorites and Shortcuts</string>
+    <string name="backup_note">Export saves the favorites and the shortcuts in a file. Import adds them back from that file, for example on another device. The settings and the pairing aren\'t in the file.</string>
+    <string name="backup_export">Export</string>
+    <string name="backup_import">Import</string>
+    <string name="backup_exported">File saved with %1$s and %2$s</string>
+    <string name="backup_export_error">The file couldn\'t be saved</string>
+    <string name="backup_nothing">There are no favorites or shortcuts to export</string>
+    <string name="backup_no_files_app">This device has no app to choose a file</string>
+    <string name="backup_invalid">This file has no favorites or shortcuts exported by this app</string>
+    <string name="backup_import_title">Import this file?</string>
+    <string name="backup_import_msg">The file contains %1$s and %2$s. The ones you already have stay as they are. The others are added.</string>
+    <string name="backup_import_shortcuts_note">Then, to have a shortcut on the Home screen, open the Shortcuts tab and tap \"Put on Home screen\".</string>
+    <string name="backup_import_error">Nothing was imported: there isn\'t enough space on this device</string>
+    <string name="backup_imported">Added %1$s and %2$s</string>
+    <string name="backup_nothing_new">You already have everything that\'s in the file</string>
+    <plurals name="favorites_count">
+        <item quantity="one">%1$d favorite</item>
+        <item quantity="other">%1$d favorites</item>
+    </plurals>
+    <plurals name="shortcuts_count">
+        <item quantity="one">%1$d shortcut</item>
+        <item quantity="other">%1$d shortcuts</item>
+    </plurals>
 </resources>

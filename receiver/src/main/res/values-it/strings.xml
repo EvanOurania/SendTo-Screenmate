@@ -41,7 +41,9 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="notification_server_error">Errore del server (%1$d)</string>
     <string name="notification_channel_name">Servizio di ascolto</string>
     <string name="error_opening_link">Impossibile aprire il link</string>
-    <string name="history_untitled">Posizione/Link</string>
+    <string name="untitled_place">Posizione</string>
+    <string name="untitled_web_page">Pagina web</string>
+    <string name="untitled_text">Testo</string>
     <string name="show_qr">Mostra QR code per il Sender</string>
     <string name="hide_qr">Nascondi QR code</string>
     <string name="encryption_key">Chiave di cifratura</string>
@@ -50,8 +52,18 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="notification_plain_rejected">Messaggio ignorato: non cifrato</string>
     <string name="pref_only_encrypted">Accetta solo messaggi cifrati</string>
     <string name="pref_only_encrypted_note">Ignora i link inviati con la cifratura disattivata nel Sender. Richiede una chiave (\"Genera Topic e Chiave\").</string>
-    <string name="service_running">Il servizio è in esecuzione</string>
     <string name="service_not_running">Il servizio NON è in esecuzione</string>
+    <string name="status_stopped_advice">I link non arrivano finché non lo avvii.</string>
+    <string name="status_connecting">Connessione in corso…</string>
+    <string name="status_connected">Connesso</string>
+    <string name="status_wrong_key">Chiave errata</string>
+    <string name="status_wrong_key_advice">L\'ultimo link era cifrato con un\'altra chiave. Scansiona di nuovo il QR code con il telefono.</string>
+    <string name="status_connection_lost">Connessione persa</string>
+    <string name="status_connection_lost_advice">L\'app riprova da sola. Controlla la rete di questo dispositivo.</string>
+    <string name="status_server_error_advice">L\'app riprova da sola. Se l\'errore continua, controlla l\'indirizzo del server.</string>
+    <string name="status_no_topic_advice">Premi \"Genera Topic e Chiave\" per iniziare.</string>
+    <string name="status_invalid_topic">Topic non valido</string>
+    <string name="status_invalid_topic_advice">Usa solo lettere, numeri, - e _.</string>
     <string name="copy_to_clipboard">Copia automatica negli appunti</string>
     <string name="copy_note">Copia automaticamente il testo ricevuto negli appunti</string>
     <string name="section_permissions">Permessi</string>
@@ -60,6 +72,9 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="section_history">Cronologia</string>
     <string name="btn_clear_history">Cancella Cronologia</string>
     <string name="no_history">Nessun elemento in cronologia</string>
+    <string name="search_history">Cerca nella cronologia</string>
+    <string name="clear_search">Cancella la ricerca</string>
+    <string name="no_search_results">Nessun risultato nella cronologia</string>
     <string name="delete_history_item">Elimina</string>
     <string name="section_favorites">Preferiti</string>
     <string name="section_history_and_favorites">Preferiti e cronologia</string>
@@ -253,4 +268,30 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="pref_show_restart">Mostra pulsante Riavvia</string>
     <string name="pref_show_stop">Mostra pulsante Stop</string>
     <string name="pref_show_reopen">Mostra pulsante Riapri</string>
+
+    <string name="section_backup">Copia di Preferiti e Shortcut</string>
+    <string name="backup_note">Esporta salva i preferiti e gli shortcut in un file. Importa li aggiunge da quel file, per esempio su un altro dispositivo. Il file non contiene le impostazioni e l\'accoppiamento.</string>
+    <string name="backup_export">Esporta</string>
+    <string name="backup_import">Importa</string>
+    <string name="backup_exported">File salvato con %1$s e %2$s</string>
+    <string name="backup_export_error">Non è stato possibile salvare il file</string>
+    <string name="backup_nothing">Non ci sono preferiti o shortcut da esportare</string>
+    <string name="backup_no_files_app">Su questo dispositivo manca un\'app per scegliere i file</string>
+    <string name="backup_invalid">Il file non contiene preferiti o shortcut esportati da questa app</string>
+    <string name="backup_import_title">Importare questo file?</string>
+    <string name="backup_import_msg">Il file contiene %1$s e %2$s. Quelli che hai già restano come sono. Gli altri vengono aggiunti.</string>
+    <string name="backup_import_shortcuts_note">Poi, per avere uno shortcut sulla Home, apri la scheda Shortcut e premi \"Metti sulla Home\".</string>
+    <string name="backup_import_error">Niente è stato importato: sul dispositivo manca lo spazio</string>
+    <string name="backup_imported">Aggiunti %1$s e %2$s</string>
+    <string name="backup_nothing_new">Hai già tutto quello che c\'è nel file</string>
+    <plurals name="favorites_count">
+        <item quantity="one">%1$d preferito</item>
+        <item quantity="many">%1$d preferiti</item>
+        <item quantity="other">%1$d preferiti</item>
+    </plurals>
+    <plurals name="shortcuts_count">
+        <item quantity="one">%1$d shortcut</item>
+        <item quantity="many">%1$d shortcut</item>
+        <item quantity="other">%1$d shortcut</item>
+    </plurals>
 </resources>

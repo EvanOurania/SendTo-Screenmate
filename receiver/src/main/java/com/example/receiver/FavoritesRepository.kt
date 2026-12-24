@@ -122,6 +122,13 @@ class FavoritesRepository(private val context: Context) {
     /** Puts back a favorite deleted by mistake, as it was. */
     suspend fun restore(item: FavoriteItem) = edit { items -> if (items.any { it.url == item.url }) items else items + item }
 
+    /** Adds those whose link isn't there yet (see [mergeFavorites]). How many they were. */
+    suspend fun addMissing(added: List<FavoriteItem>): Int {
+        var count = 0
+        edit { items -> mergeFavorites(items, added).also { count = it.size - items.size } }
+        return count
+    }
+
     suspend fun rename(url: String, title: String) = edit { items ->
         items.map { if (it.url == url) it.copy(title = title) else it }
     }

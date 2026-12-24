@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,6 +41,13 @@ class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_DELAY_MINUTES, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+
+        /** Tries the links still waiting right away, without waiting for the next run's turn. */
+        suspend fun scheduleIfPending(context: Context) {
+            val hasPending = OutboxRepository(context).items.first().any { it.isRetried(System.currentTimeMillis()) }
+            // Not while one is being sent: its own check is planned already
+            if (hasPending && MessageSender.inFlight.value.isEmpty()) schedule(context)
         }
     }
 }

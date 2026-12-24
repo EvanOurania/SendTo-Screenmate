@@ -5,14 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,22 +22,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -46,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -65,19 +62,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.example.sendtoscreenmate.ui.theme.SendToScreenMateTheme
 import com.example.updater.UpdatePrompt
 import com.example.updater.UpdateSettings
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -113,35 +107,34 @@ class MainActivity : ComponentActivity() {
     /** The links still waiting are tried again when the app is opened, without waiting for [OutboxWorker]'s turn. */
     override fun onStart() {
         super.onStart()
-        lifecycleScope.launch {
-            val hasPending = OutboxRepository(this@MainActivity).items.first().any { it.isRetried(System.currentTimeMillis()) }
-            // Not while one is being sent: its own check is planned already
-            if (hasPending && MessageSender.inFlight.value.isEmpty()) OutboxWorker.schedule(this@MainActivity)
-        }
+        lifecycleScope.launch { OutboxWorker.scheduleIfPending(this@MainActivity) }
     }
 
-    /** [onSent] runs only if the message was sent, or will be by itself. */
-    fun triggerManualSend(data: String, onSent: () -> Unit) {
+    /**
+     * Sends to the Receiver [receiverId], or to the last one used when it's null. [onSent] runs only if
+     * the message was sent, or will be by itself.
+     */
+    fun triggerManualSend(data: String, receiverId: String?, onSent: () -> Unit) {
         val message = ShareParser.prepareSharedText(data)
-        performSendData(message.data, message.title, onSent)
+        performSendData(message.data, message.title, receiverId, onSent)
     }
 
-    fun triggerAddressSend(data: String, onSent: () -> Unit) {
+    fun triggerAddressSend(data: String, receiverId: String?, onSent: () -> Unit) {
         val isMapsLink = MapsUtils.isGoogleMapsLink(data)
         val isGeo = data.trim().startsWith("geo:", ignoreCase = true)
         
         if (isMapsLink || isGeo) {
-            triggerManualSend(data, onSent)
+            triggerManualSend(data, receiverId, onSent)
         } else {
             val geoUri = "geo:0,0?q=${Uri.encode(data)}"
-            performSendData(geoUri, data.take(50), onSent)
+            performSendData(geoUri, data.take(50), receiverId, onSent)
         }
     }
 
-    private fun performSendData(data: String, title: String, onSent: () -> Unit) {
+    private fun performSendData(data: String, title: String, receiverId: String?, onSent: () -> Unit) {
         lifecycleScope.launch {
             // Clear the text as soon as the message has left, while waiting for the Receiver's confirmation
-            val result = MessageSender.send(repository, data, title, onPublished = onSent)
+            val result = MessageSender.send(this@MainActivity, data, title, receiverId, onPublished = onSent)
             result.showToast(this@MainActivity)
             if (result.isAccepted) onSent()
         }
@@ -171,7 +164,7 @@ fun MainScreen(repository: WebhookRepository) {
         }
     ) { padding ->
         if (currentTab == 0) {
-            SendScreen(padding)
+            SendScreen(repository, padding)
         } else {
             SettingsScreen(repository, padding)
         }
@@ -180,9 +173,14 @@ fun MainScreen(repository: WebhookRepository) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendScreen(navigationPadding: PaddingValues) {
+fun SendScreen(repository: WebhookRepository, navigationPadding: PaddingValues) {
     var manualText by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val service by repository.serviceType.collectAsState(initial = null)
+    val targets by repository.sendTargets.collectAsState(initial = null)
+    // Null until loaded
+    val receiverId = targets?.lastUsed?.id
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -201,6 +199,11 @@ fun SendScreen(navigationPadding: PaddingValues) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = navigationPadding.calculateBottomPadding() + 32.dp),
         ) {
+            targets?.takeIf { it.receivers.size > 1 && service == WebhookRepository.SERVICE_NTFY }?.let {
+                SectionHeader(stringResource(R.string.send_to))
+                ReceiverChips(it, onChoose = { id -> scope.launch { repository.saveLastUsedReceiver(id) } })
+            }
+
             SectionHeader(stringResource(R.string.section_input))
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -249,7 +252,7 @@ fun SendScreen(navigationPadding: PaddingValues) {
                             onClick = {
                                 if (manualText.isNotBlank()) {
                                     // Keep the text if sending fails, so it can be retried
-                                    (context as MainActivity).triggerManualSend(manualText) { manualText = "" }
+                                    (context as MainActivity).triggerManualSend(manualText, receiverId) { manualText = "" }
                                 }
                             },
                             modifier = Modifier.weight(1f).height(64.dp),
@@ -264,7 +267,7 @@ fun SendScreen(navigationPadding: PaddingValues) {
                         Button(
                             onClick = {
                                 if (manualText.isNotBlank()) {
-                                    (context as MainActivity).triggerAddressSend(manualText) { manualText = "" }
+                                    (context as MainActivity).triggerAddressSend(manualText, receiverId) { manualText = "" }
                                 }
                             },
                             modifier = Modifier.weight(1f).height(64.dp),
@@ -280,7 +283,7 @@ fun SendScreen(navigationPadding: PaddingValues) {
                 }
             }
             
-            PendingLinks()
+            PendingLinks(repository)
 
             Spacer(modifier = Modifier.height(24.dp))
             SettingsGroupCard {
@@ -297,32 +300,37 @@ fun SendScreen(navigationPadding: PaddingValues) {
     }
 }
 
+/** The Receiver to send to: the last one used, until another is chosen. */
+@Composable
+private fun ReceiverChips(targets: SendTargets, onChoose: (String) -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        for (receiver in targets.receivers) {
+            FilterChip(
+                selected = receiver.id == targets.lastUsed.id,
+                onClick = { onChoose(receiver.id) },
+                label = { Text(shownName(receiver), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValues) {
     val currentService by repository.serviceType.collectAsState(initial = WebhookRepository.SERVICE_NTFY)
-    val savedEncryptionEnabled by repository.encryptionEnabled.collectAsState(initial = true)
 
     var macroDroidUrl by remember { mutableStateOf("") }
-    var ntfyServer by remember { mutableStateOf("") }
-    var ntfyTopic by remember { mutableStateOf("") }
-    var encryptionEnabled by remember { mutableStateOf(true) }
-    var secretKey by remember { mutableStateOf("") }
-    
+
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    // Fill the text fields from storage only once: re-filling them after every save would
+    // Fill the text field from storage only once: re-filling it after every save would
     // overwrite what the user is still typing (lost characters, jumping cursor)
     LaunchedEffect(Unit) {
         macroDroidUrl = repository.webhookUrl.first()
-        ntfyServer = repository.ntfyServer.first()
-        ntfyTopic = repository.ntfyTopic.first()
-        secretKey = repository.secretKey.first()
-    }
-    LaunchedEffect(savedEncryptionEnabled) {
-        encryptionEnabled = savedEncryptionEnabled
     }
 
     Scaffold(
@@ -359,117 +367,10 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
                 }
             }
 
-            SectionHeader(stringResource(R.string.section_configuration))
             if (currentService == WebhookRepository.SERVICE_NTFY) {
-                SettingsGroupCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        val scanPrompt = stringResource(R.string.scan_qr)
-                        val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-                            if (result.contents != null) {
-                                val scannedData = result.contents
-                                if (scannedData.contains("|")) {
-                                    val parts = scannedData.split("|")
-                                    if (parts.size >= 2) {
-                                        val srv = parts[0]; val top = parts[1]
-                                        val key = if (parts.size >= 3) parts[2] else ""
-                                        scope.launch {
-                                            repository.saveNtfyServer(srv); repository.saveNtfyTopic(top)
-                                            repository.saveSecretKey(key); repository.saveEncryptionEnabled(key.isNotBlank())
-                                            ntfyServer = srv; ntfyTopic = top; secretKey = key; encryptionEnabled = key.isNotBlank()
-                                            Toast.makeText(context, R.string.save_success_ntfy, Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val options = ScanOptions().apply {
-                                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    setPrompt(scanPrompt)
-                                    setBeepEnabled(false)
-                                    setOrientationLocked(true)
-                                    captureActivity = CaptureActivityPortrait::class.java
-                                }
-                                scannerLauncher.launch(options)
-                            },
-                            // As the Receiver's "Generate Topic and Key"
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.scan_qr),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = ntfyServer,
-                            onValueChange = { 
-                                ntfyServer = it
-                                scope.launch { repository.saveNtfyServer(it) }
-                            },
-                            label = { Text(stringResource(R.string.ntfy_server_label)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = ntfyTopic,
-                            onValueChange = { 
-                                ntfyTopic = it
-                                scope.launch { repository.saveNtfyTopic(it) }
-                            },
-                            label = { Text(stringResource(R.string.ntfy_topic_label)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-
-                        // As the Receiver shows it in its settings, for a phone that can't scan its QR code
-                        val typedKey = secretKey.filterNot { it.isWhitespace() }
-                        val isKeyInvalid = typedKey.isNotEmpty() && !CryptoManager.isValidKey(typedKey)
-                        OutlinedTextField(
-                            value = secretKey,
-                            onValueChange = {
-                                secretKey = it
-                                // Only a key that can encrypt: until it's whole, the one before stays
-                                val newKey = it.filterNot { char -> char.isWhitespace() }
-                                if (newKey.isEmpty() || CryptoManager.isValidKey(newKey)) {
-                                    scope.launch { repository.saveSecretKey(newKey) }
-                                }
-                            },
-                            label = { Text(stringResource(R.string.encryption_key)) },
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-                            isError = isKeyInvalid,
-                            supportingText = if (isKeyInvalid) {
-                                { Text(stringResource(R.string.invalid_key)) }
-                            } else {
-                                null
-                            },
-                            // A password keyboard: no suggestions, and the keyboard doesn't learn the key
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.encryption_label), style = MaterialTheme.typography.bodyLarge)
-                            Switch(
-                                checked = encryptionEnabled,
-                                onCheckedChange = { 
-                                    encryptionEnabled = it
-                                    scope.launch { repository.saveEncryptionEnabled(it) }
-                                }
-                            )
-                        }
-                    }
-                }
+                ReceiverSettings(repository)
             } else {
+                SectionHeader(stringResource(R.string.section_configuration))
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         OutlinedTextField(

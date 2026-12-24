@@ -3,7 +3,7 @@ package com.example.sendtoscreenmate
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
-/** What to send for a shared or typed text: a link (or the text itself) and a title for it. */
+/** What to send for a shared or typed text: a link (or the text itself) and its title, empty if it has none. */
 data class PreparedMessage(val data: String, val title: String)
 
 /** Extracts the link and a title from what the user shares or types. */
@@ -12,11 +12,11 @@ object ShareParser {
     /**
      * Uses the first link in [text] if there is one, otherwise the whole text. The title is [subject]
      * (given by some sharing apps), else the text before the link (e.g. the place name in a Google
-     * Maps share), else a generic one.
+     * Maps share), else empty: the Receiver then shows its own words for that, in its language.
      */
     fun prepareSharedText(text: String, subject: String = ""): PreparedMessage {
         val url = extractUrl(text)
-        if (url.isBlank()) return PreparedMessage(text, subject.trim().ifBlank { "Text Message" })
+        if (url.isBlank()) return PreparedMessage(text, subject.trim())
 
         var title = subject.trim()
         if (title.isBlank()) {
@@ -28,15 +28,12 @@ object ShareParser {
         if (title.isBlank() && url.startsWith("geo:")) {
             title = extractGeoLabel(url)
         }
-        if (title.isBlank()) {
-            title = if (MapsUtils.isGoogleMapsLink(url) || url.startsWith("geo:")) "Location" else "Link"
-        }
         return PreparedMessage(url, title)
     }
 
     /** For a geo: link opened with this app (e.g. from a "navigate to" button). */
     fun prepareGeoLink(geoUri: String): PreparedMessage =
-        PreparedMessage(geoUri, extractGeoLabel(geoUri).ifBlank { "Position" })
+        PreparedMessage(geoUri, extractGeoLabel(geoUri))
 
     /** The first link (http, https or geo) in [text], or an empty string if there is none. */
     fun extractUrl(text: String): String {

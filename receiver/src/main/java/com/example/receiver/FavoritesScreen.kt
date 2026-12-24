@@ -289,7 +289,7 @@ private fun FavoriteItemCard(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Text(
-                        text = item.title.ifBlank { stringResource(R.string.history_untitled) },
+                        text = item.title.ifBlank { stringResource(untitledLabel(item.url)) },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )

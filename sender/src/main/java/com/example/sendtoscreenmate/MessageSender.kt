@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +42,7 @@ enum class SendResult(
     }
 }
 
-/** Sends links and text to the Receiver, shared by MainActivity, QuickSendActivity and [OutboxWorker]. */
+/** Sends links and text to the Receivers, shared by MainActivity, QuickSendActivity and [OutboxWorker]. */
 object MessageSender {
     private const val MAX_PAYLOAD_LENGTH = 3000
     // Longer than sending and waiting for the confirmation usually take
@@ -55,23 +56,25 @@ object MessageSender {
 
     /**
      * Sends [data] with its [title] through the service chosen in the settings (ntfy or MacroDroid).
-     * With ntfy it then waits for the Receiver to confirm; [onPublished] runs as soon as the message
-     * has left, before that wait. Until it's confirmed the message stays in the outbox, also if the
-     * app is closed in the meantime.
+     * With ntfy it goes to the Receiver [receiverId], or to the last one used when it's null, and then
+     * waits for it to confirm; [onPublished] runs as soon as the message has left, before that wait.
+     * Until it's confirmed the message stays in the outbox, also if the app is closed in the meantime.
      */
     suspend fun send(
-        repository: WebhookRepository,
+        context: Context,
         data: String,
         title: String,
+        receiverId: String?,
         onPublished: () -> Unit = {},
     ): SendResult {
+        val repository = WebhookRepository(context)
         val length = JSONObject().put("url", data).put("title", title).toString().length
         if (length > MAX_PAYLOAD_LENGTH) return SendResult.TOO_LONG
 
         return if (repository.serviceType.first() == WebhookRepository.SERVICE_MACRODROID) {
             sendToMacroDroid(repository.webhookUrl.first(), data)
         } else {
-            sendToNtfy(repository, data, title, onPublished)
+            sendToNtfy(context.applicationContext, repository, data, title, receiverId, onPublished)
         }
     }
 
@@ -88,19 +91,22 @@ object MessageSender {
     }
 
     private suspend fun sendToNtfy(
+        context: Context,
         repository: WebhookRepository,
         data: String,
         title: String,
+        receiverId: String?,
         onPublished: () -> Unit,
     ): SendResult {
-        // Encryption on but no key: refuse rather than silently sending in plain text
-        if (repository.encryptionEnabled.first() && repository.secretKey.first().isBlank()) return SendResult.MISSING_KEY
-        val config = loadConfig(repository) ?: return SendResult.INVALID_TOPIC
+        val receiver = repository.sendTargets.first().let { targets ->
+            if (receiverId == null) targets.lastUsed else targets.receivers.firstOrNull { it.id == receiverId }
+        } ?: return SendResult.INVALID_TOPIC // Removed since it was chosen
+        if (receiver.isKeyMissing) return SendResult.MISSING_KEY
+        val config = receiver.toConfig() ?: return SendResult.INVALID_TOPIC
 
-        val context = repository.context.applicationContext
         val outbox = OutboxRepository(context)
         val delivery = createDelivery(config, repository, outbox)
-        val item = OutboxItem.create(data, title, System.currentTimeMillis())
+        val item = OutboxItem.create(receiver.id, data, title, System.currentTimeMillis())
         if (!delivery.fits(item)) return SendResult.TOO_LONG
 
         _inFlight.update { it + item.id }
@@ -117,29 +123,48 @@ object MessageSender {
     }
 
     /** Called by [OutboxWorker]. True when there's nothing more to retry. */
-    suspend fun deliverPending(context: Context): Boolean {
-        val repository = WebhookRepository(context)
-        val outbox = OutboxRepository(context)
-        if (outbox.items.first().none { it.isRetried(System.currentTimeMillis()) }) return true
-        // Not paired (anymore): the links wait for the new pairing
-        val config = loadConfig(repository) ?: return false
-        return createDelivery(config, repository, outbox).deliverPending { inFlight.value }
+    suspend fun deliverPending(context: Context): Boolean =
+        deliverPending(WebhookRepository(context), OutboxRepository(context))
+
+    /**
+     * One Receiver at a time, each with its own links: one whose server can't be reached doesn't hold
+     * back those of the others.
+     */
+    suspend fun deliverPending(
+        repository: WebhookRepository,
+        outbox: OutboxRepository,
+        receiptTimeoutMs: Long = NtfyDelivery.RECEIPT_TIMEOUT_MS,
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        val waitingIds = outbox.items.first().filter { it.isRetried(now) }.map { it.receiverId }.toSet()
+        var isAllDone = true
+        for (receiver in repository.receivers.first().filter { it.id in waitingIds }) {
+            val isDone = receiver.toConfig()
+                ?.let { config -> createDelivery(config, repository, outbox, receiptTimeoutMs).deliverPending { inFlight.value } }
+                ?: false // Not paired (anymore): its links wait for the new pairing
+            if (!isDone) isAllDone = false
+        }
+        return isAllDone
     }
 
-    private fun createDelivery(config: NtfyConfig, repository: WebhookRepository, outbox: OutboxRepository) =
-        NtfyDelivery(config, outbox, onReceiverKnowsIds = { repository.saveTopicWithIds(config.topic) })
-
-    /** Null if the pairing is missing something. */
-    private suspend fun loadConfig(repository: WebhookRepository): NtfyConfig? {
-        val topic = repository.ntfyTopic.first().trim()
-        val secretKey = repository.secretKey.first()
-        val isEncrypted = repository.encryptionEnabled.first()
-        if (!WebhookRepository.isValidTopic(topic) || (isEncrypted && secretKey.isBlank())) return null
-        return NtfyConfig(
-            serverUrl = WebhookRepository.normalizeServerUrl(repository.ntfyServer.first()),
-            topic = topic,
-            secretKey = secretKey.takeIf { isEncrypted },
-            receiverKnowsIds = repository.topicWithIds.first() == topic,
-        )
+    /** Its links still waiting go with it, since they'd have nowhere to go. */
+    suspend fun removeReceiver(repository: WebhookRepository, outbox: OutboxRepository, id: String) {
+        // Both, also if the user leaves the screen in the meantime
+        withContext(NonCancellable) {
+            outbox.removeAllFor(id)
+            repository.removeReceiver(id)
+        }
     }
+
+    private fun createDelivery(
+        config: NtfyConfig,
+        repository: WebhookRepository,
+        outbox: OutboxRepository,
+        receiptTimeoutMs: Long = NtfyDelivery.RECEIPT_TIMEOUT_MS,
+    ) = NtfyDelivery(
+        config,
+        outbox,
+        onReceiverKnowsIds = { repository.updateReceiver(config.receiverId) { it.copy(topicWithIds = config.topic) } },
+        receiptTimeoutMs = receiptTimeoutMs,
+    )
 }

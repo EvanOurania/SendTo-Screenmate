@@ -10,10 +10,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
 
 private val Context.historyDataStore: DataStore<Preferences> by preferencesDataStore(name = "history_settings")
 
 data class HistoryItem(val title: String, val url: String, val timestamp: Long)
+
+/**
+ * The entries with all the words of [query], in any order, in their title or link (also in the address
+ * written inside a link). Uppercase letters and accents don't matter.
+ */
+fun searchHistory(items: List<HistoryItem>, query: String): List<HistoryItem> {
+    val words = simplified(query).split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return items
+    return items.filter { item ->
+        // As it is too: a link pasted to look for it is encoded
+        val text = simplified("${item.title} ${item.url} ${MapsUtils.decode(item.url)}")
+        words.all { it in text }
+    }
+}
+
+private val ACCENTS = Regex("\\p{Mn}+")
+
+private fun simplified(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
 
 class HistoryRepository(val context: Context) {
     companion object {
@@ -33,7 +52,7 @@ class HistoryRepository(val context: Context) {
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 items.add(HistoryItem(
-                    obj.optString("title"),
+                    IncomingMessage.withoutGenericTitle(obj.optString("title")),
                     obj.optString("url"),
                     toMillis(obj.optLong("timestamp"))
                 ))

@@ -592,7 +592,7 @@ private fun DestinationRow(destination: Destination?, onChoose: () -> Unit) {
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    destination.title.ifBlank { stringResource(R.string.history_untitled) },
+                    destination.title.ifBlank { stringResource(untitledLabel(destination.url)) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
