@@ -53,9 +53,15 @@ object ChooserOverlay {
         }
     }
 
-    /** Replaces the chooser being shown, if any. */
-    fun show(context: Context, url: String, title: String, options: ChooserOptions = ChooserOptions()) {
-        showWindow(context) { window ->
+    /** Replaces the chooser being shown, if any. [shortcutId]: the shortcut that opens it (see [closeIfOpenedBy]). */
+    fun show(
+        context: Context,
+        url: String,
+        title: String,
+        options: ChooserOptions = ChooserOptions(),
+        shortcutId: String? = null,
+    ) {
+        showWindow(context, shortcutId) { window ->
             val appContext = context.applicationContext
             val launcher = NavigatorLauncher(appContext, url, title, window.scope, options.fromReceived, options.navigator)
             val settings = NavigatorLauncher.loadSettings(appContext, url, options.navigator)
@@ -73,7 +79,7 @@ object ChooserOverlay {
      * shortcut's [navigator] settings, replacing them with the navigation app chooser if there is one.
      */
     fun showPlaces(context: Context, shortcut: HomeShortcut, navigator: NavigatorSettings) {
-        showWindow(context) { window ->
+        showWindow(context, shortcut.id) { window ->
             val appContext = context.applicationContext
             val pages = shortcut.shownPages(PlaceSources.load(appContext))
             var picked = false
@@ -85,7 +91,7 @@ object ChooserOverlay {
                         // Once, also when tapped twice quickly
                         if (!picked) {
                             picked = true
-                            show(appContext, place.url, place.title, ChooserOptions(navigator = navigator))
+                            show(appContext, place.url, place.title, ChooserOptions(navigator = navigator), shortcut.id)
                         }
                     },
                     onClose = window::close
@@ -94,15 +100,27 @@ object ChooserOverlay {
         }
     }
 
+    /**
+     * Closes the window being shown if the shortcut [shortcutId] opened it, and tells whether it did.
+     * Some launchers have an app bar that stays visible and working under the window: a second tap on
+     * the shortcut there closes what the first one opened. A window not drawn yet doesn't count, so
+     * that a quick double tap still opens it.
+     */
+    fun closeIfOpenedBy(shortcutId: String): Boolean {
+        val window = current?.takeIf { it.shortcutId == shortcutId && it.isDrawn } ?: return false
+        window.close()
+        return true
+    }
+
     fun dismiss() {
         current?.remove()
         current = null
     }
 
     /** Replaces the window being shown, if any, with a new one that [start] fills in or closes. */
-    private fun showWindow(context: Context, start: suspend (OverlayWindow) -> Unit) {
+    private fun showWindow(context: Context, shortcutId: String?, start: suspend (OverlayWindow) -> Unit) {
         dismiss()
-        val window = OverlayWindow(context.applicationContext)
+        val window = OverlayWindow(context.applicationContext, shortcutId)
         current = window
         window.start()
         window.scope.launch { start(window) }
@@ -113,7 +131,11 @@ object ChooserOverlay {
     }
 
     /** One window over the other apps. It provides the lifecycle that an activity would give to its Compose UI. */
-    private class OverlayWindow(private val context: Context) : LifecycleOwner, SavedStateRegistryOwner {
+    private class OverlayWindow(
+        private val context: Context,
+        /** The shortcut that opened it, if any. */
+        val shortcutId: String?,
+    ) : LifecycleOwner, SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateController = SavedStateRegistryController.create(this)
         override val lifecycle: Lifecycle get() = lifecycleRegistry
@@ -123,6 +145,7 @@ object ChooserOverlay {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private val windowManager = context.getSystemService(WindowManager::class.java)
         private var root: FrameLayout? = null
+        val isDrawn: Boolean get() = root != null
 
         fun start() {
             savedStateController.performRestore(null)

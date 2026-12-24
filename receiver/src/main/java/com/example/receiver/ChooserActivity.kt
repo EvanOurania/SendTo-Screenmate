@@ -30,7 +30,8 @@ class ChooserActivity : ComponentActivity() {
 
         when {
             intent.getBooleanExtra(MainActivity.EXTRA_FROM_NOTIFICATION, false) -> openFromNotification()
-            shortcutId != null -> openShortcut(shortcutId)
+            // Tapped again with its window still open: it closes
+            shortcutId != null -> if (ChooserOverlay.closeIfOpenedBy(shortcutId)) closeInstant() else openShortcut(shortcutId)
             url.isBlank() -> finish()
             intent.getBooleanExtra(HomeShortcuts.EXTRA_FROM_SHORTCUT, false) -> lifecycleScope.launch {
                 // As the shortcuts in the Shortcuts screen with no delay
@@ -72,7 +73,7 @@ class ChooserActivity : ComponentActivity() {
                 Toast.makeText(this, R.string.shortcut_not_found, Toast.LENGTH_LONG).show()
                 closeInstant()
             }
-            else -> open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()))
+            else -> open(destination.url, destination.title, shortcut.navigatorSettings(appNavigatorSettings()), shortcut.id)
         }
     }
 
@@ -112,19 +113,19 @@ class ChooserActivity : ComponentActivity() {
      * For a shortcut, with its [navigator] settings: as a link that arrives, but with the default app
      * opened from here when there's no delay, without drawing the chooser over the other apps.
      */
-    private suspend fun open(url: String, title: String, navigator: NavigatorSettings) {
+    private suspend fun open(url: String, title: String, navigator: NavigatorSettings, shortcutId: String? = null) {
         val settings = navigator.forUrl(url)
         if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
             NavigatorLauncher(this, url, title, lifecycleScope, navigator = navigator).open(settings.preferredApp)
             closeInstant()
         } else {
-            showChooser(url, title, ChooserOptions(navigator = navigator))
+            showChooser(url, title, ChooserOptions(navigator = navigator), shortcutId)
         }
     }
 
-    private fun showChooser(url: String, title: String, options: ChooserOptions) {
+    private fun showChooser(url: String, title: String, options: ChooserOptions, shortcutId: String? = null) {
         if (ChooserOverlay.canShow(this)) {
-            ChooserOverlay.show(this, url, title, options)
+            ChooserOverlay.show(this, url, title, options, shortcutId)
             closeInstant()
             return
         }
