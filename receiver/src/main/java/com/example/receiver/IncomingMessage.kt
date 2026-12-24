@@ -12,7 +12,10 @@ enum class OpenAction {
     DEFAULT_APP,
 }
 
-/** A decrypted message from the Sender: JSON {"url": ..., "title": ...} or just a link or text. */
+/**
+ * A decrypted message from the Sender: JSON {"url": ..., "title": ..., "id": ..., "age": ...} or just a
+ * link or text. Senders up to v1.6.0 don't give the last two.
+ */
 data class IncomingMessage(
     /** The link (or text) that was sent. */
     val targetUrl: String,
@@ -25,9 +28,16 @@ data class IncomingMessage(
     val rawMapsUrl: String,
     /** The link to open (and to reopen from the notification). */
     val finalUrl: String,
+    /** The same when the Sender sends the link again, because it got no confirmation. Null from an older Sender. */
+    val id: String? = null,
+    /** How long before this message the user sent the link: more than 0 if it couldn't leave or arrive then. */
+    val ageSeconds: Long = 0,
 ) {
     /** Locations go to the navigator; other links (e.g. web pages) open with their default app. */
     val isLocation: Boolean get() = isMapsLink || finalUrl.startsWith("geo:")
+
+    /** When the user sent it, given when the ntfy server got it (0 if unknown), both by the server's clock. */
+    fun sentTime(serverTime: Long): Long = if (serverTime > 0) (serverTime - ageSeconds).coerceAtLeast(1) else 0
 
     fun openAction(autoOpenDelay: Int, preferredApp: String): OpenAction = when {
         !isLocation -> OpenAction.DEFAULT_APP
@@ -37,17 +47,23 @@ data class IncomingMessage(
 
     companion object {
         private val HTTP_LINK = Regex("https?://[^\\s\\n\\r]+")
+        // It goes back to the Sender in a header of the receipt
+        private val ID_FORMAT = Regex("^[A-Za-z0-9]{1,64}$")
 
         /** Null when the message has no link or text in it. */
         fun parse(decryptedMessage: String): IncomingMessage? {
             var targetUrl = decryptedMessage
             var displayTitle = ""
+            var id: String? = null
+            var ageSeconds = 0L
             val messageToParse = decryptedMessage.trim()
             if (messageToParse.startsWith("{") && messageToParse.endsWith("}")) {
                 try {
                     val msgJson = JSONObject(messageToParse)
                     targetUrl = msgJson.optString("url")
                     displayTitle = msgJson.optString("title")
+                    id = msgJson.optString("id").takeIf { ID_FORMAT.matches(it) }
+                    ageSeconds = msgJson.optLong("age").coerceAtLeast(0)
                 } catch (_: Exception) {
                     // Not JSON after all: keep the whole text
                 }
@@ -75,6 +91,8 @@ data class IncomingMessage(
                 isMapsLink = MapsUtils.isGoogleMapsLink(decryptedMessage),
                 rawMapsUrl = rawMapsUrl,
                 finalUrl = MapsUtils.getGenericMapsUri(targetUrl),
+                id = id,
+                ageSeconds = ageSeconds,
             )
         }
 

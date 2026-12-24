@@ -25,6 +25,10 @@ class ReceiverRepository(val context: Context) {
         val ONLY_ENCRYPTED_KEY = booleanPreferencesKey("only_encrypted")
         val LAST_MESSAGE_TIME_KEY = longPreferencesKey("last_message_time")
         val LAST_MESSAGE_ID_KEY = stringPreferencesKey("last_message_id")
+        // The ids of the links received (IncomingMessage.id), separated by spaces, the latest last
+        private val RECEIVED_LINK_IDS_KEY = stringPreferencesKey("received_link_ids")
+        // The Sender gives up after 7 days: more links than can arrive in that time
+        private const val MAX_RECEIVED_LINK_IDS = 500
         val AUTO_OPEN_MAPS_APP_KEY = stringPreferencesKey("auto_open_maps_app")
         val AUTO_OPEN_GEO_APP_KEY = stringPreferencesKey("auto_open_geo_app")
         // The apps shown in the chooser
@@ -129,6 +133,12 @@ class ReceiverRepository(val context: Context) {
     val lastMessageId: Flow<String> = context.dataStore.data
         .map { preferences ->
             preferences[LAST_MESSAGE_ID_KEY] ?: ""
+        }
+
+    /** To recognize a link that the Sender sends again. */
+    val receivedLinkIds: Flow<List<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[RECEIVED_LINK_IDS_KEY].orEmpty().split(' ').filter { it.isNotEmpty() }
         }
 
     val autoOpenMapsApp: Flow<String> = context.dataStore.data
@@ -237,6 +247,13 @@ class ReceiverRepository(val context: Context) {
     suspend fun saveLastMessageId(id: String) {
         context.dataStore.edit { preferences ->
             preferences[LAST_MESSAGE_ID_KEY] = id
+        }
+    }
+
+    suspend fun addReceivedLinkId(id: String) {
+        context.dataStore.edit { preferences ->
+            val ids = preferences[RECEIVED_LINK_IDS_KEY].orEmpty().split(' ').filter { it.isNotEmpty() && it != id }
+            preferences[RECEIVED_LINK_IDS_KEY] = (ids + id).takeLast(MAX_RECEIVED_LINK_IDS).joinToString(" ")
         }
     }
 

@@ -56,12 +56,13 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 - **Share from any app** with Android's *Share* menu: places and routes from Google Maps, web pages, text.
 - **Type or paste** a link, some text or an address and send it from the app.
 - **Delivery confirmation:** "✓ Received by the Receiver", or a warning if the Receiver is off or offline.
+- **Sends again by itself** what couldn't leave (e.g. no network) or wasn't confirmed, for 7 days, also with the app closed. The links still waiting are listed in the app, where you can try again right away or remove them.
 - **End-to-end encryption** of everything you send.
 
 **Receiver (screen)**
 - **Opens places and routes by itself** in Waze, Google Maps or another map app, after a short countdown you can cancel. Web links open in the browser.
 - **Routes:** Waze navigates to the route's destination.
-- **Nothing gets lost:** links sent while the screen was off arrive as soon as it's back online. Only the latest one opens by itself, and only if it's less than 30 minutes old; the others go to the history.
+- **Nothing gets lost:** links sent while the screen was off arrive once it's back online, even days later. Only the latest one opens by itself, and only if you sent it less than 30 minutes before; the others go to the history. A link sent again by the Sender is recognized: it neither opens nor goes to the history twice.
 - **History** of everything received, with place names, to reopen it with a tap. Swipe an entry to the right to delete it (*Undo* puts it back), to the left to add it to the favorites.
 - **Favorites:** pin the ones you use most and drag them into your order; sort the others alphabetically, by date added, by last opened or by times opened. Swipe a favorite to the right to delete it (*Undo* puts it back), to the left to pin it (or unpin it). On wide screens the favorites and the history are side by side.
 - **Add a favorite by hand** with the **+** button in the Favorites: an address, coordinates or a link, with a name and an icon if you like. To change them later, long press the favorite and choose *Edit address or link*.
@@ -110,16 +111,18 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **End-to-end encryption (AES-256-GCM):** the key is generated on the Receiver and reaches the phone through the QR code, or typed by hand: both apps show it in their settings. The ntfy server only ever sees encrypted data.
 - **ntfy.sh is a public server:** whoever knows a topic name can read its (encrypted) messages and publish to it. That's why the Receiver generates a random topic, and why you can turn on *Accept only encrypted messages*.
 - **Encryption can be turned off** in the Sender: links then travel in plain text, readable by anyone who knows the topic.
-- **Delivery confirmations** contain only the id of the received message, nothing about its content.
+- **Delivery confirmations** contain only the ids of the received message and link, nothing about their content.
+- **Links not confirmed yet** are kept on the phone, inside the Sender, until the Receiver confirms them or you remove them. They're left out of Android's backup.
 - **Self-hosting:** you can run your own [ntfy server](https://docs.ntfy.sh/install/) and enter its address in both apps.
-- **MacroDroid mode:** the Sender can also call a MacroDroid webhook instead of ntfy. In that mode there is no encryption and no delivery confirmation.
+- **MacroDroid mode:** the Sender can also call a MacroDroid webhook instead of ntfy. In that mode there is no encryption and no delivery confirmation, and nothing is sent again.
 - **Update checks:** the apps ask GitHub for this repository's latest release. The request contains nothing about you or what you share.
 - No accounts, no registration.
 
 ---
 
 ## 🧰 Troubleshooting
-- **"Sent, but the Receiver didn't confirm":** the Receiver is off, offline or its service is stopped. It will get the link when it's back online.
+- **"Sent, but the Receiver hasn't confirmed yet":** the Receiver is off, offline or its service is stopped. It will get the link when it's back online.
+- **A link sent more than 12 hours before the screen was turned on doesn't arrive:** update both apps. Up to v1.6.0 a link was sent only once, and ntfy.sh deletes messages after 12 hours. Then send a link with the Receiver on: from its confirmation the Sender learns that it can send links again.
 - **Links arrive but don't open by themselves:** on the Receiver, grant *Display over other apps* ("Enable Overlay").
 - **The Receiver stops listening after a while:** disable battery optimization for it. Some manufacturers add their own background limits: see [dontkillmyapp.com](https://dontkillmyapp.com).
 - **A shortcut doesn't appear on the Home screen (Xiaomi):** in the Receiver's app settings, under *Other permissions*, allow *Home screen shortcuts*.
@@ -131,9 +134,10 @@ To pair more phones later, tap **"Show QR code for the Sender"** on the Receiver
 - **Modules:** `:sender` and `:receiver`, two separate Android apps, and `:updater`, the in-app updater they share.
 - **Stack:** Kotlin, Jetpack Compose (Material 3), OkHttp, DataStore, ZXing. Min SDK 24, target SDK 37.
 - **Protocol:**
-  - The Sender publishes `{"url": ..., "title": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on.
+  - The Sender publishes `{"url": ..., "title": ..., "id": ..., "age": ...}` to `https://<server>/<topic>`, encrypted with AES-256-GCM (Base64 of IV + ciphertext) when encryption is on. `id` stays the same when the link is sent again; `age` is how many seconds before the user sent it (a duration, as the devices' clocks may differ). Versions up to v1.6.0 have neither.
   - The Receiver streams `https://<server>/<topic>/json` and resumes after a disconnection with `since=<last message id>`.
-  - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
+  - Delivery confirmations: the Receiver publishes the id of each received message to `<topic>_ack`, with the link's `id` as the title. The Sender subscribes there *before* publishing, because ntfy.sh stores messages a moment after receiving them.
+  - Sending again: the Sender keeps each link in its outbox (`Outbox.kt`) until it's confirmed. `OutboxWorker` publishes those that never left, looks for the receipts that came later, and publishes a link again when ntfy is about to delete it (`expires` in its answer). It does the latter only after a receipt with a title, because a Receiver up to v1.6.0 would open the link twice.
 - **Home screen shortcuts:** the Android shortcut carries only the shortcut's id; `ChooserActivity` reads what to do from `ShortcutsRepository`, so editing a shortcut changes the one on the Home screen (`HomeShortcuts.update`). The notification opens `ChooserActivity` too, which runs the shortcut set for it (`NotificationTap`) or else opens `MainActivity`: only an activity closes the notification shade. Custom icons are adaptive bitmaps made by `ShortcutIcons`; the symbols are Material Icons, "Filled" style (Apache License 2.0), kept as SVG path data (24×24) in `ShortcutSymbols.kt`.
 - **In-app updater:** adapted from the one in [MicroG RE](https://github.com/MorpheApp/MicroG-RE) by Morphe (Apache License 2.0, in `updater/LICENSE`); each file taken from it says what changed. It reads the latest GitHub release, downloads the APK whose name starts with the app's `update_asset_prefix` string, checks that it's signed with the installed app's key and opens Android's installer.
 - **Build:** `./gradlew assembleDebug`

@@ -4,31 +4,33 @@ import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /** Outcome of a send attempt, with the message to show to the user. */
 enum class SendResult(
     @StringRes val messageRes: Int,
     private val isLongMessage: Boolean = false,
-    /** The message left this device (whether or not the Receiver confirmed it). */
-    val isSent: Boolean = false,
+    /** The user has nothing more to do: the message left, or will by itself. */
+    val isAccepted: Boolean = false,
 ) {
     /** Sent through MacroDroid, which cannot confirm delivery. */
-    SENT(R.string.sent_ntfy, isSent = true),
+    SENT(R.string.sent_ntfy, isAccepted = true),
     /** The Receiver confirmed it got the message. */
-    DELIVERED(R.string.delivered, isSent = true),
-    /** Sent, but the Receiver didn't confirm in time (off or offline): it gets it once back online. */
-    NOT_CONFIRMED(R.string.not_confirmed, isLongMessage = true, isSent = true),
+    DELIVERED(R.string.delivered, isAccepted = true),
+    /** Sent, but the Receiver didn't confirm in time (off or offline): [OutboxWorker] sends it again if needed. */
+    NOT_CONFIRMED(R.string.not_confirmed, isLongMessage = true, isAccepted = true),
+    /** The server couldn't be reached (e.g. no network): [OutboxWorker] sends it as soon as it can. */
+    QUEUED(R.string.queued, isLongMessage = true, isAccepted = true),
+    /** MacroDroid only: it isn't sent again. */
     FAILED(R.string.error_ntfy),
     TOO_LONG(R.string.char_limit_exceeded, isLongMessage = true),
     MISSING_KEY(R.string.missing_key_error, isLongMessage = true),
@@ -39,28 +41,23 @@ enum class SendResult(
     }
 }
 
-/** Sends links and text to the Receiver, shared by MainActivity and QuickSendActivity. */
+/** Sends links and text to the Receiver, shared by MainActivity, QuickSendActivity and [OutboxWorker]. */
 object MessageSender {
     private const val MAX_PAYLOAD_LENGTH = 3000
-    // ntfy turns longer messages into file attachments, which the Receiver can't read. Encryption and
-    // non-ASCII characters (accents, emoji) make a message bigger than its number of characters.
-    private const val NTFY_MAX_MESSAGE_BYTES = 4096
-
-    // The Receiver publishes the id of each message it gets on "<topic>_ack".
-    // Must match DELIVERY_RECEIPT_TOPIC_SUFFIX in the Receiver's NtfyListenerService.
-    private const val DELIVERY_RECEIPT_TOPIC_SUFFIX = "_ack"
-    private const val DELIVERY_RECEIPT_TIMEOUT_MS = 10_000L
+    // Longer than sending and waiting for the confirmation usually take
+    private const val FIRST_CHECK_DELAY_MINUTES = 1L
 
     private val client = OkHttpClient()
-    // Gives up on the receipt stream when nothing arrives for this long
-    private val receiptClient = OkHttpClient.Builder()
-        .readTimeout(DELIVERY_RECEIPT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .build()
+
+    private val _inFlight = MutableStateFlow(emptySet<String>())
+    /** The ids of the links in the outbox that [send] is taking care of, so [OutboxWorker] leaves them alone. */
+    val inFlight: StateFlow<Set<String>> = _inFlight.asStateFlow()
 
     /**
      * Sends [data] with its [title] through the service chosen in the settings (ntfy or MacroDroid).
      * With ntfy it then waits for the Receiver to confirm; [onPublished] runs as soon as the message
-     * has left, before that wait.
+     * has left, before that wait. Until it's confirmed the message stays in the outbox, also if the
+     * app is closed in the meantime.
      */
     suspend fun send(
         repository: WebhookRepository,
@@ -68,23 +65,13 @@ object MessageSender {
         title: String,
         onPublished: () -> Unit = {},
     ): SendResult {
-        val payload = JSONObject().apply {
-            put("url", data)
-            put("title", title)
-        }.toString()
-        if (payload.length > MAX_PAYLOAD_LENGTH) return SendResult.TOO_LONG
+        val length = JSONObject().put("url", data).put("title", title).toString().length
+        if (length > MAX_PAYLOAD_LENGTH) return SendResult.TOO_LONG
 
         return if (repository.serviceType.first() == WebhookRepository.SERVICE_MACRODROID) {
             sendToMacroDroid(repository.webhookUrl.first(), data)
         } else {
-            sendToNtfy(
-                server = repository.ntfyServer.first(),
-                topic = repository.ntfyTopic.first(),
-                secretKey = repository.secretKey.first(),
-                encryptionEnabled = repository.encryptionEnabled.first(),
-                payload = payload,
-                onPublished = onPublished,
-            )
+            sendToNtfy(repository, data, title, onPublished)
         }
     }
 
@@ -101,103 +88,58 @@ object MessageSender {
     }
 
     private suspend fun sendToNtfy(
-        server: String,
-        topic: String,
-        secretKey: String,
-        encryptionEnabled: Boolean,
-        payload: String,
+        repository: WebhookRepository,
+        data: String,
+        title: String,
         onPublished: () -> Unit,
     ): SendResult {
         // Encryption on but no key: refuse rather than silently sending in plain text
-        if (encryptionEnabled && secretKey.isBlank()) return SendResult.MISSING_KEY
-        val cleanTopic = topic.trim()
-        if (!WebhookRepository.isValidTopic(cleanTopic)) return SendResult.INVALID_TOPIC
+        if (repository.encryptionEnabled.first() && repository.secretKey.first().isBlank()) return SendResult.MISSING_KEY
+        val config = loadConfig(repository) ?: return SendResult.INVALID_TOPIC
 
-        val body = if (encryptionEnabled) CryptoManager.encrypt(payload, secretKey) else payload
-        if (body.toByteArray(Charsets.UTF_8).size > NTFY_MAX_MESSAGE_BYTES) return SendResult.TOO_LONG
+        val context = repository.context.applicationContext
+        val outbox = OutboxRepository(context)
+        val delivery = createDelivery(config, repository, outbox)
+        val item = OutboxItem.create(data, title, System.currentTimeMillis())
+        if (!delivery.fits(item)) return SendResult.TOO_LONG
 
-        val serverUrl = WebhookRepository.normalizeServerUrl(server)
-        val receiptUrl = "$serverUrl/$cleanTopic$DELIVERY_RECEIPT_TOPIC_SUFFIX/json"
-
-        return withContext(Dispatchers.IO) {
-            // Listen for the Receiver's receipt *before* publishing: ntfy.sh stores messages a second
-            // or two after receiving them, so a receipt sent before we listen would be neither
-            // delivered to us live nor found among the stored ones yet
-            val receipts = openReceiptStream(receiptUrl)
-            try {
-                val published = publish(serverUrl, cleanTopic, body) ?: return@withContext SendResult.FAILED
-                withContext(Dispatchers.Main) { onPublished() }
-
-                val messageId = published.optString("id")
-                val sentTime = published.optLong("time")
-                val delivered = when {
-                    messageId.isEmpty() -> false
-                    receipts != null -> awaitReceipt(receipts, messageId) || hasStoredReceipt(receiptUrl, messageId, sentTime)
-                    else -> {
-                        // Couldn't listen: give the Receiver time to answer, then look among the stored receipts
-                        delay(DELIVERY_RECEIPT_TIMEOUT_MS)
-                        hasStoredReceipt(receiptUrl, messageId, sentTime)
-                    }
-                }
-                if (delivered) SendResult.DELIVERED else SendResult.NOT_CONFIRMED
-            } finally {
-                receipts?.close()
-            }
+        _inFlight.update { it + item.id }
+        try {
+            outbox.add(item)
+            // Planned before sending: from here on the app may be closed at any time
+            OutboxWorker.schedule(context, FIRST_CHECK_DELAY_MINUTES)
+            val result = delivery.send(item, onPublished = { withContext(Dispatchers.Main) { onPublished() } })
+            if (result == SendResult.QUEUED) OutboxWorker.schedule(context) // As soon as there's a network
+            return result
+        } finally {
+            _inFlight.update { it - item.id }
         }
     }
 
-    /** Publishes [body] and returns ntfy's answer (the published message, with its id and time), or null. */
-    private fun publish(serverUrl: String, topic: String, body: String): JSONObject? = try {
-        val request = Request.Builder()
-            .url("$serverUrl/$topic")
-            .post(body.toRequestBody("text/plain".toMediaType()))
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.isSuccessful) JSONObject(response.body.string()) else null
-        }
-    } catch (_: Exception) {
-        null
+    /** Called by [OutboxWorker]. True when there's nothing more to retry. */
+    suspend fun deliverPending(context: Context): Boolean {
+        val repository = WebhookRepository(context)
+        val outbox = OutboxRepository(context)
+        if (outbox.items.first().none { it.isRetried(System.currentTimeMillis()) }) return true
+        // Not paired (anymore): the links wait for the new pairing
+        val config = loadConfig(repository) ?: return false
+        return createDelivery(config, repository, outbox).deliverPending { inFlight.value }
     }
 
-    /** Subscribes to the receipt topic and waits until the server confirms it ("open" event), or null. */
-    private fun openReceiptStream(receiptUrl: String): Response? {
-        val response = try {
-            receiptClient.newCall(Request.Builder().url(receiptUrl).build()).execute()
-        } catch (_: Exception) {
-            return null
-        }
-        return try {
-            if (response.isSuccessful && response.body.source().readUtf8Line() != null) response else null
-        } catch (_: Exception) {
-            null
-        } ?: run {
-            response.close()
-            null
-        }
-    }
+    private fun createDelivery(config: NtfyConfig, repository: WebhookRepository, outbox: OutboxRepository) =
+        NtfyDelivery(config, outbox, onReceiverKnowsIds = { repository.saveTopicWithIds(config.topic) })
 
-    /** Reads the receipt stream until [messageId] arrives; false when nothing arrives in time. */
-    private fun awaitReceipt(receipts: Response, messageId: String): Boolean = try {
-        val source = receipts.body.source()
-        generateSequence { source.readUtf8Line() }.any { isReceipt(it, messageId) }
-    } catch (_: Exception) {
-        false // Read timeout: no receipt within DELIVERY_RECEIPT_TIMEOUT_MS
-    }
-
-    /** Looks for the receipt of [messageId] among those the server has stored since [sentTime]. */
-    private fun hasStoredReceipt(receiptUrl: String, messageId: String, sentTime: Long): Boolean = try {
-        val since = if (sentTime > 0) sentTime.toString() else "all"
-        client.newCall(Request.Builder().url("$receiptUrl?poll=1&since=$since").build()).execute().use { response ->
-            response.isSuccessful && response.body.string().lineSequence().any { isReceipt(it, messageId) }
-        }
-    } catch (_: Exception) {
-        false
-    }
-
-    private fun isReceipt(line: String, messageId: String): Boolean = try {
-        val event = JSONObject(line)
-        event.optString("event") == "message" && event.optString("message") == messageId
-    } catch (_: Exception) {
-        false
+    /** Null if the pairing is missing something. */
+    private suspend fun loadConfig(repository: WebhookRepository): NtfyConfig? {
+        val topic = repository.ntfyTopic.first().trim()
+        val secretKey = repository.secretKey.first()
+        val isEncrypted = repository.encryptionEnabled.first()
+        if (!WebhookRepository.isValidTopic(topic) || (isEncrypted && secretKey.isBlank())) return null
+        return NtfyConfig(
+            serverUrl = WebhookRepository.normalizeServerUrl(repository.ntfyServer.first()),
+            topic = topic,
+            secretKey = secretKey.takeIf { isEncrypted },
+            receiverKnowsIds = repository.topicWithIds.first() == topic,
+        )
     }
 }

@@ -41,6 +41,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class NtfyListenerService : Service() {
@@ -54,6 +55,10 @@ class NtfyListenerService : Service() {
     private var lastMessageTime: Long = 0
     private var lastMessageId: String = ""
     private var latestServerTime: Long = 0
+    // When the user sent the last link shown: one that arrives late doesn't take the place of a newer one
+    private var latestSentTime: Long = 0
+    // As ReceiverRepository.receivedLinkIds, up to date before they're saved
+    private val receivedLinkIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var pendingAutoOpen: Job? = null
     private val networkAvailable = Channel<Unit>(Channel.CONFLATED)
 
@@ -192,6 +197,7 @@ class NtfyListenerService : Service() {
             val secretKey = repository.secretKey.first()
             val persistedLastTime = repository.lastMessageTime.first()
             val persistedLastId = repository.lastMessageId.first()
+            receivedLinkIds += repository.receivedLinkIds.first()
 
             // Initialize lastReceivedUrl from history for the "Reopen" button
             if (lastReceivedUrl == null) {
@@ -329,14 +335,22 @@ class NtfyListenerService : Service() {
                     rawMessage
                 }
 
-                // Tell the Sender the message arrived: it waits a few seconds for this, so skip
-                // old messages replayed after a reconnect
-                if (messageId.isNotEmpty() && IncomingMessage.isRecent(time, latestServerTime, DELIVERY_RECEIPT_MAX_AGE_SECONDS)) {
-                    sendDeliveryReceipt(receiptUrl, messageId)
+                val message = IncomingMessage.parse(decryptedMessage)
+                val linkId = message?.id
+                // Tell the Sender the message arrived: it sends a link with an id again until it knows. An older
+                // Sender only waits a few seconds for this, so skip old messages replayed after a reconnect
+                val needsReceipt = messageId.isNotEmpty() &&
+                    (linkId != null || IncomingMessage.isRecent(time, latestServerTime, DELIVERY_RECEIPT_MAX_AGE_SECONDS))
+
+                // Nothing in it, or a link received already: the Sender didn't get its receipt, or sent it
+                // again while this device was offline, and now both have arrived
+                if (message == null || (linkId != null && !receivedLinkIds.add(linkId))) {
+                    if (needsReceipt) serviceScope.launch { sendDeliveryReceipt(receiptUrl, messageId, linkId) }
+                    return
                 }
 
-                val message = IncomingMessage.parse(decryptedMessage) ?: return
                 val (targetUrl, displayTitle, refinedTitle, isMapsLink, rawMapsUrl, finalUrl) = message
+                val sentTime = message.sentTime(time)
 
                 // Add to history, and count it as received for the shortcuts
                 serviceScope.launch {
@@ -344,12 +358,19 @@ class NtfyListenerService : Service() {
                     val statsRepo = DestinationStatsRepository(this@NtfyListenerService)
                     // Before it's in the history, from which the stats are seeded the first time
                     statsRepo.ensureSeeded()
-                    val historyTimestamp = if (time > 0) time * 1000 else System.currentTimeMillis()
+                    val historyTimestamp = if (sentTime > 0) sentTime * 1000 else System.currentTimeMillis()
                     // Not again when the server sends it again
                     if (historyRepo.addHistoryItem(refinedTitle, targetUrl, historyTimestamp)) {
                         statsRepo.recordReceived(targetUrl, refinedTitle, historyTimestamp)
                     }
+                    // Only now that it's safe in the history: after the receipt the Sender forgets it
+                    if (linkId != null) ReceiverRepository(this@NtfyListenerService).addReceivedLinkId(linkId)
+                    if (needsReceipt) sendDeliveryReceipt(receiptUrl, messageId, linkId)
                 }
+
+                // Sent before the last link shown, but arrived after it: it only goes to the history
+                if (sentTime in 1 until latestSentTime) return
+                latestSentTime = sentTime
 
                 // If it's a URL/Location, we process it normally.
                 // If it's plain text, we still process it if auto-copy is enabled.
@@ -363,7 +384,7 @@ class NtfyListenerService : Service() {
                     // After a reconnect the server replays the missed messages in a quick burst:
                     // only the newest one opens, and only if it is still recent. All of them
                     // are already in the history and the newest one stays in the notification.
-                    if (!IncomingMessage.isRecent(time, latestServerTime, MAX_AUTO_OPEN_AGE_SECONDS)) return
+                    if (!IncomingMessage.isRecent(sentTime, latestServerTime, MAX_AUTO_OPEN_AGE_SECONDS)) return
                     pendingAutoOpen?.cancel()
                     pendingAutoOpen = serviceScope.launch {
                         delay(BURST_DEBOUNCE_MS)
@@ -558,18 +579,20 @@ class NtfyListenerService : Service() {
             }
         }
 
-    /** Publishes the id of a received message on the receipt topic, where the Sender is waiting for it. */
-    private fun sendDeliveryReceipt(receiptUrl: String, messageId: String) {
-        serviceScope.launch {
-            try {
-                val request = Request.Builder()
-                    .url(receiptUrl)
-                    .post(messageId.toRequestBody("text/plain".toMediaType()))
-                    .build()
-                client.newCall(request).execute().close()
-            } catch (e: Exception) {
-                Log.w("NtfyListener", "Could not send the delivery receipt", e)
-            }
+    /**
+     * Publishes the id of a received message on the receipt topic, where the Sender looks for it, with the
+     * link's id as the title: that also tells the Sender that a link sent again is recognized here.
+     */
+    private fun sendDeliveryReceipt(receiptUrl: String, messageId: String, linkId: String?) {
+        try {
+            val request = Request.Builder()
+                .url(receiptUrl)
+                .apply { if (linkId != null) header("Title", linkId) }
+                .post(messageId.toRequestBody("text/plain".toMediaType()))
+                .build()
+            client.newCall(request).execute().close()
+        } catch (e: Exception) {
+            Log.w("NtfyListener", "Could not send the delivery receipt", e)
         }
     }
 
@@ -607,7 +630,7 @@ class NtfyListenerService : Service() {
         private const val MAX_RETRY_DELAY_MS = 60_000L
         // Links older than this (e.g. sent while the device was off) go to history but don't open by themselves
         private const val MAX_AUTO_OPEN_AGE_SECONDS = 30 * 60L
-        // Must match MessageSender.DELIVERY_RECEIPT_TOPIC_SUFFIX in the Sender
+        // Must match NtfyDelivery.RECEIPT_TOPIC_SUFFIX in the Sender
         private const val DELIVERY_RECEIPT_TOPIC_SUFFIX = "_ack"
         private const val DELIVERY_RECEIPT_MAX_AGE_SECONDS = 60L
 

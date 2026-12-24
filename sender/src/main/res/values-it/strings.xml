@@ -22,7 +22,15 @@
     <string name="sent_ntfy">Inviato a Screenmate!</string>
     <string name="error_ntfy">Errore nell\'invio a Screenmate</string>
     <string name="delivered">✓ Ricevuto dal ricevitore</string>
-    <string name="not_confirmed">Inviato, ma il ricevitore non ha confermato</string>
+    <string name="not_confirmed">Inviato, ma il ricevitore non ha ancora confermato. Se serve, viene rinviato da solo.</string>
+    <string name="queued">Il server non è raggiungibile: il link partirà da solo appena possibile</string>
+    <string name="section_pending">In attesa del ricevitore</string>
+    <string name="pending_not_sent">%1$s · Non ancora partito</string>
+    <string name="pending_not_confirmed">%1$s · Non ancora confermato</string>
+    <string name="pending_given_up">%1$s · Non consegnato</string>
+    <string name="remove_pending">Non inviare più questo link</string>
+    <string name="btn_retry_now">Riprova ora</string>
+    <string name="retrying">Nuovo tentativo…</string>
     <string name="waiting_confirmation">In attesa di conferma…</string>
     <string name="tap_to_close">Tocca per chiudere</string>
     <string name="no_data_error">Nessun dato trovato da inviare</string>

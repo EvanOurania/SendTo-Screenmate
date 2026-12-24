@@ -110,7 +110,17 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
     }
 
-    /** [onSent] runs only if the message was actually sent. */
+    /** The links still waiting are tried again when the app is opened, without waiting for [OutboxWorker]'s turn. */
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val hasPending = OutboxRepository(this@MainActivity).items.first().any { it.isRetried(System.currentTimeMillis()) }
+            // Not while one is being sent: its own check is planned already
+            if (hasPending && MessageSender.inFlight.value.isEmpty()) OutboxWorker.schedule(this@MainActivity)
+        }
+    }
+
+    /** [onSent] runs only if the message was sent, or will be by itself. */
     fun triggerManualSend(data: String, onSent: () -> Unit) {
         val message = ShareParser.prepareSharedText(data)
         performSendData(message.data, message.title, onSent)
@@ -133,7 +143,7 @@ class MainActivity : ComponentActivity() {
             // Clear the text as soon as the message has left, while waiting for the Receiver's confirmation
             val result = MessageSender.send(repository, data, title, onPublished = onSent)
             result.showToast(this@MainActivity)
-            if (result.isSent) onSent()
+            if (result.isAccepted) onSent()
         }
     }
 }
@@ -270,6 +280,8 @@ fun SendScreen(navigationPadding: PaddingValues) {
                 }
             }
             
+            PendingLinks()
+
             Spacer(modifier = Modifier.height(24.dp))
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(16.dp)) {

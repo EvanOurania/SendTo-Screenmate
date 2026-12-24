@@ -21,6 +21,8 @@ class WebhookRepository(val context: Context) {
         val NTFY_SERVER_KEY = stringPreferencesKey("ntfy_server")
         val SECRET_KEY_KEY = stringPreferencesKey("secret_key")
         val ENCRYPTION_ENABLED_KEY = booleanPreferencesKey("encryption_enabled")
+        // The topic whose Receiver recognizes a link sent again (see NtfyConfig.receiverKnowsIds)
+        private val TOPIC_WITH_IDS_KEY = stringPreferencesKey("topic_with_ids")
         
         const val DEFAULT_URL = "https://trigger.macrodroid.com/YOUR-UUID-HERE/your-identifier"
         const val DEFAULT_NTFY_SERVER = "https://ntfy.sh"
@@ -69,6 +71,12 @@ class WebhookRepository(val context: Context) {
             preferences[ENCRYPTION_ENABLED_KEY] ?: true
         }
 
+    /** Compared with [ntfyTopic]: after a new pairing nothing is known about the Receiver. */
+    val topicWithIds: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[TOPIC_WITH_IDS_KEY] ?: ""
+        }
+
     suspend fun saveWebhookUrl(url: String) {
         context.dataStore.edit { preferences ->
             preferences[WEBHOOK_URL_KEY] = url
@@ -102,6 +110,12 @@ class WebhookRepository(val context: Context) {
     suspend fun saveEncryptionEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[ENCRYPTION_ENABLED_KEY] = enabled
+        }
+    }
+
+    suspend fun saveTopicWithIds(topic: String) {
+        context.dataStore.edit { preferences ->
+            preferences[TOPIC_WITH_IDS_KEY] = topic
         }
     }
 }

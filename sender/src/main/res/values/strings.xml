@@ -24,7 +24,15 @@
     <string name="sent_ntfy">Sent to Screenmate!</string>
     <string name="error_ntfy">Error sending to Screenmate</string>
     <string name="delivered">✓ Received by the Receiver</string>
-    <string name="not_confirmed">Sent, but the Receiver didn\'t confirm</string>
+    <string name="not_confirmed">Sent, but the Receiver hasn\'t confirmed yet. If needed, it\'s sent again by itself.</string>
+    <string name="queued">Can\'t reach the server: the link will be sent by itself as soon as possible</string>
+    <string name="section_pending">Waiting for the Receiver</string>
+    <string name="pending_not_sent">%1$s · Not sent yet</string>
+    <string name="pending_not_confirmed">%1$s · Not confirmed yet</string>
+    <string name="pending_given_up">%1$s · Not delivered</string>
+    <string name="remove_pending">Stop sending this link</string>
+    <string name="btn_retry_now">Try again now</string>
+    <string name="retrying">Trying again…</string>
     <string name="waiting_confirmation">Waiting for confirmation…</string>
     <string name="tap_to_close">Tap to close</string>
     <string name="no_data_error">No data found to send</string>
