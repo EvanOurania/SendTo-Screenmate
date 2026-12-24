@@ -10,7 +10,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -19,12 +18,14 @@ import androidx.annotation.StringRes
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.graphics.scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.text.BreakIterator
 import java.util.UUID
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -104,15 +105,15 @@ enum class IconColor(
 }
 
 /**
- * A shortcut's own icon (see [HomeShortcut.icon]). It keeps what was chosen for each [IconType], so
- * that going back to one finds it as it was.
+ * A shortcut's or a favorite's own icon (see [HomeShortcut.icon] and [FavoriteItem.icon]). It keeps what
+ * was chosen for each [IconType], so that going back to one finds it as it was.
  */
 data class ShortcutIcon(
     val type: IconType = IconType.SYMBOL,
     val symbol: ShortcutSymbol = ShortcutSymbol.PLACE,
     /** For [IconType.LETTERS]: up to [MAX_LETTERS] letters or emoji. */
     val letters: String = "",
-    /** For [IconType.SYMBOL] and [IconType.LETTERS]. */
+    /** Behind the symbol, the letters or, where the photo doesn't reach or is transparent, the photo. */
     val color: IconColor = IconColor.WHITE,
     /** For [IconType.PHOTO]: its file (see [ShortcutIcons.photoFile]). */
     val photo: String? = null,
@@ -121,7 +122,7 @@ data class ShortcutIcon(
     val isDefault: Boolean get() = type == IconType.SYMBOL && symbol == ShortcutSymbol.PLACE && color == IconColor.WHITE
 
     /** Its colors change with the device's theme. */
-    val usesThemeColor: Boolean get() = type != IconType.PHOTO && color.isTheme
+    val usesThemeColor: Boolean get() = color.isTheme
 
     /** Has what it shows. */
     val isComplete: Boolean get() = when (type) {
@@ -165,10 +166,13 @@ data class ShortcutIcon(
     }
 }
 
-/** Makes the shortcuts' icons: see [ShortcutIcon]. */
+/** Makes the shortcuts' and the favorites' icons: see [ShortcutIcon]. */
 object ShortcutIcons {
     /** Pixels of the icons made: 108 dp, an adaptive icon's size, at the highest density. */
     const val SIZE = 432
+    // Of a photo's shorter side, so that it can be enlarged, and of its longer one
+    private const val DECODED_SIZE = SIZE * 3
+    private const val MAX_DECODED_SIZE = 4096
     private const val PHOTO_DIR = "shortcut_icons"
     // Of an adaptive icon's square, the launcher shows the middle 72 dp of 108, in its own shape
     private const val SYMBOL_PART = 48f / 108f
@@ -196,6 +200,7 @@ object ShortcutIcons {
             IconType.PHOTO -> {
                 val photo = style.photo?.let { BitmapFactory.decodeFile(photoFile(context, it).path) }
                 if (photo != null) {
+                    canvas.drawColor(style.color.background(context))
                     canvas.drawBitmap(photo, null, Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG))
                 } else {
                     // Its file is gone
@@ -238,42 +243,50 @@ object ShortcutIcons {
         canvas.drawText(text, size / 2f, size / 2f - bounds.exactCenterY(), paint)
     }
 
-    /**
-     * Copies the photo at [uri] for an icon: the square in its middle, [SIZE] wide. Its file name, or
-     * null when it can't be read.
-     */
-    suspend fun importPhoto(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    /** The photo at [uri], to be placed in an icon (see [PhotoPlacement]). Null when it can't be read. */
+    suspend fun loadPhoto(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
         try {
-            val source = decode(context, uri) ?: return@withContext null
-            val side = min(source.width, source.height)
-            val left = (source.width - side) / 2
-            val top = (source.height - side) / 2
-            val square = createBitmap(SIZE, SIZE)
-            Canvas(square).apply {
-                // Under what's transparent, as a JPEG would have it black
-                drawColor(android.graphics.Color.WHITE)
-                drawBitmap(source, Rect(left, top, left + side, top + side), RectF(0f, 0f, SIZE.toFloat(), SIZE.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-            }
-            val name = "${UUID.randomUUID()}.jpg"
-            val file = photoFile(context, name)
-            file.parentFile?.mkdirs()
-            file.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            name
+            decode(context, uri)
         } catch (_: Exception) {
             // Not an image, gone, or not allowed
             null
         }
     }
 
-    /** At least twice [SIZE] on its shorter side, when it's that big; turned as it was taken. */
+    /**
+     * Keeps a copy of [photo] for an icon, as placed in its square: [SIZE] wide, transparent where the
+     * photo doesn't reach. Its file name, or null when it can't be saved.
+     */
+    suspend fun savePhoto(context: Context, photo: Bitmap, placement: PhotoPlacement): String? = withContext(Dispatchers.IO) {
+        try {
+            // Halved until it's less than twice as big as it's drawn: drawn much smaller, it would lose its detail unevenly
+            var source = photo
+            while (min(source.width, source.height) > 2 * placement.size * SIZE) source = source.scale(source.width / 2, source.height / 2)
+            val square = createBitmap(SIZE, SIZE)
+            placement.draw(Canvas(square), source, SIZE.toFloat())
+            val name = "${UUID.randomUUID()}.webp"
+            val file = photoFile(context, name)
+            file.parentFile?.mkdirs()
+            @Suppress("DEPRECATION") // The new one is there from Android 11
+            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+            file.outputStream().use { square.compress(format, 90, it) }
+            name
+        } catch (_: Exception) {
+            // No space left
+            null
+        }
+    }
+
+    /** At least [DECODED_SIZE] on its shorter side, when it's that big and not too long; turned as it was taken. */
     private fun decode(context: Context, uri: Uri): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                 // To be drawn on a Canvas
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val shorter = min(info.size.width, info.size.height)
-                if (shorter > SIZE * 2) {
-                    val ratio = SIZE * 2f / shorter
+                val longer = max(info.size.width, info.size.height)
+                val ratio = min(DECODED_SIZE.toFloat() / shorter, MAX_DECODED_SIZE.toFloat() / longer)
+                if (ratio < 1) {
                     decoder.setTargetSize((info.size.width * ratio).roundToInt(), (info.size.height * ratio).roundToInt())
                 }
             }
@@ -282,18 +295,22 @@ object ShortcutIcons {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         var sample = 1
-        while (min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= SIZE * 2) sample *= 2
+        while (
+            min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= DECODED_SIZE ||
+            max(bounds.outWidth, bounds.outHeight) / sample > MAX_DECODED_SIZE
+        ) sample *= 2
         return context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         }
     }
 
     /**
-     * Deletes the photos that no shortcut has: replaced, or chosen in an editor closed without saving.
-     * Not those of the last hour, which an editor still open may have.
+     * Deletes the photos that no shortcut or favorite has: replaced, or chosen in an editor closed
+     * without saving. Not those of the last hour, which an editor still open may have. [icons]: all
+     * those of the shortcuts and the favorites.
      */
-    suspend fun deleteUnusedPhotos(context: Context, shortcuts: List<HomeShortcut>) = withContext(Dispatchers.IO) {
-        val used = shortcuts.mapNotNull { it.icon?.photo }.toSet()
+    suspend fun deleteUnusedPhotos(context: Context, icons: List<ShortcutIcon>) = withContext(Dispatchers.IO) {
+        val used = icons.mapNotNull { it.photo }.toSet()
         val recent = System.currentTimeMillis() - 60 * 60 * 1000
         File(context.filesDir, PHOTO_DIR).listFiles()
             ?.filter { it.name !in used && it.lastModified() < recent }

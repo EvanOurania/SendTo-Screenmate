@@ -65,6 +65,8 @@ private const val MAX_LIMIT = 50
 fun SectionEditorScreen(initial: PlaceSection, isNew: Boolean, onDone: (PlaceSection) -> Unit, onDismiss: () -> Unit) {
     var section by remember { mutableStateOf(initial) }
     var showDestinationPicker by remember { mutableStateOf(false) }
+    // Here, to be where it was when back from choosing a place
+    val scrollState = rememberScrollState()
     if (showDestinationPicker) {
         DestinationPickerScreen(
             onPick = { place ->
@@ -99,7 +101,7 @@ fun SectionEditorScreen(initial: PlaceSection, isNew: Boolean, onDone: (PlaceSec
         Column(
             modifier = Modifier
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(bottom = 32.dp)
         ) {
             OutlinedTextField(
@@ -114,7 +116,7 @@ fun SectionEditorScreen(initial: PlaceSection, isNew: Boolean, onDone: (PlaceSec
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     for (source in SectionSource.entries) {
-                        SourceRow(source, selected = source == section.source) {
+                        SourceRow(source, section.iconColor, selected = source == section.source) {
                             section = section.copy(
                                 source = source,
                                 // A number already chosen stays
@@ -131,7 +133,7 @@ fun SectionEditorScreen(initial: PlaceSection, isNew: Boolean, onDone: (PlaceSec
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         section.places.forEachIndexed { index, place ->
-                            ChosenPlaceRow(place, onRemove = {
+                            ChosenPlaceRow(place, section.iconColor, onRemove = {
                                 section = section.copy(places = section.places.filterIndexed { i, _ -> i != index })
                             })
                         }
@@ -162,12 +164,30 @@ fun SectionEditorScreen(initial: PlaceSection, isNew: Boolean, onDone: (PlaceSec
                     }
                 }
             }
+
+            SectionHeader(stringResource(R.string.section_icon_color))
+            SettingsGroupCard {
+                Column(modifier = Modifier.padding(vertical = 16.dp)) {
+                    Text(
+                        stringResource(R.string.section_icon_color_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    ColorChoice(
+                        section.iconColor,
+                        onChoose = { section = section.copy(iconColor = it) },
+                        onChooseNone = { section = section.copy(iconColor = null) },
+                        themeNote = null
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SourceRow(source: SectionSource, selected: Boolean, onClick: () -> Unit) {
+private fun SourceRow(source: SectionSource, iconColor: IconColor?, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -177,8 +197,8 @@ private fun SourceRow(source: SectionSource, selected: Boolean, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
-        Icon(sourceIcon(source), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(modifier = Modifier.width(16.dp))
+        PlaceIcon(icon = null, fallback = sourceIcon(source), fallbackColor = iconColor)
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(stringResource(source.label), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(source.note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -232,13 +252,13 @@ fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> U
 }
 
 @Composable
-private fun ChosenPlaceRow(place: Destination, onRemove: () -> Unit) {
+private fun ChosenPlaceRow(place: Destination, iconColor: IconColor?, onRemove: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(modifier = Modifier.width(16.dp))
+        PlaceIcon(icon = null, fallback = sourceIcon(SectionSource.CHOSEN), fallbackColor = iconColor)
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             place.title.ifBlank { place.url },
             style = MaterialTheme.typography.bodyLarge,
@@ -252,6 +272,7 @@ private fun ChosenPlaceRow(place: Destination, onRemove: () -> Unit) {
     }
 }
 
+/** Also of the section's places, in the place chooser. */
 @Composable
 fun sourceIcon(source: SectionSource): Painter = when (source) {
     SectionSource.CHOSEN -> rememberVectorPainter(Icons.Default.Place)
@@ -300,8 +321,8 @@ fun SectionRow(
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(sourceIcon(section.source), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(modifier = Modifier.width(16.dp))
+        PlaceIcon(icon = null, fallback = sourceIcon(section.source), fallbackColor = section.iconColor)
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(section.title.ifBlank { sourceLabel }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val summary = sectionSummary(section)

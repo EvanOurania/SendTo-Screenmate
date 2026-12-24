@@ -375,16 +375,7 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text(stringResource(R.string.discard_changes_title)) },
-            confirmButton = {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.discard)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) { Text(stringResource(R.string.keep_editing)) }
-            }
-        )
+        DiscardChangesDialog(onDiscard = onClose, onKeepEditing = { showDiscardDialog = false })
     }
 }
 
@@ -512,15 +503,31 @@ private fun PlaceChooserPreview(shortcut: HomeShortcut, onClose: () -> Unit) {
         PlaceChooserContent(
             title = shortcut.label(context),
             pages = pages,
+            icons = loaded.icons,
             onPick = { Toast.makeText(context, R.string.preview_pick_note, Toast.LENGTH_SHORT).show() },
             onClose = onClose
         )
     }
 }
 
-/** The shortcut's icon as on the Home screen, with a pencil: tapping it changes it. */
+/** Leaving an editor with changes that aren't saved. */
 @Composable
-private fun IconButtonWithBadge(icon: ShortcutIcon?, onClick: () -> Unit) {
+fun DiscardChangesDialog(onDiscard: () -> Unit, onKeepEditing: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeepEditing,
+        title = { Text(stringResource(R.string.discard_changes_title)) },
+        confirmButton = {
+            TextButton(onClick = onDiscard) { Text(stringResource(R.string.discard)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeepEditing) { Text(stringResource(R.string.keep_editing)) }
+        }
+    )
+}
+
+/** The icon of a shortcut or a favorite as on the Home screen, with a pencil: tapping it changes it. */
+@Composable
+fun IconButtonWithBadge(icon: ShortcutIcon?, onClick: () -> Unit) {
     val description = stringResource(R.string.change_icon)
     Box(
         modifier = Modifier

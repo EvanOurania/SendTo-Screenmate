@@ -66,7 +66,10 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="section_favorites">Favorites</string>
     <string name="section_history_and_favorites">Favorites &amp; History</string>
     <string name="section_settings">Settings</string>
-    <string name="no_favorites">No favorites.\nSwipe a history entry to the left to add it, or share a link from another app with “Add to favorites”.</string>
+    <string name="no_favorites">No favorites.\nTap + to add one, swipe a history entry to the left, or share a link from another app with “Add to favorites”.</string>
+    <string name="new_favorite">New favorite</string>
+    <string name="edit_favorite">Edit favorite</string>
+    <string name="edit_address">Edit address or link</string>
     <string name="add_to_favorites">Add to favorites</string>
     <string name="added_to_favorites">Added to favorites</string>
     <string name="already_in_favorites">Already in favorites</string>
@@ -129,8 +132,14 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="icon_letters_hint">Letters or emoji</string>
     <string name="icon_choose_photo">Choose from the gallery</string>
     <string name="icon_other_photo">Choose another photo</string>
-    <string name="icon_photo_note">The middle of the photo shows, in the shape of the Home screen\'s icons</string>
+    <string name="icon_photo_note">Once chosen, the photo can be moved and resized. On the Home screen it takes the shape of the other icons.</string>
+    <string name="icon_photo_background">Background color</string>
+    <string name="icon_photo_background_note">Shows where the photo doesn\'t reach or is transparent</string>
+    <string name="photo_place">Move and resize</string>
+    <string name="photo_place_note">Drag the photo to move it. To resize it, use two fingers or the slider below. Outside the circle the photo may not show: it depends on the shape of the icons on the Home screen.</string>
+    <string name="photo_size">Size</string>
     <string name="icon_photo_error">The photo couldn\'t be opened</string>
+    <string name="color_none">None</string>
     <string name="color_white">White</string>
     <string name="color_teal">Teal</string>
     <string name="color_blue">Blue</string>
@@ -156,6 +165,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="no_sections">No sections: add one to choose which places to show</string>
     <string name="section_title_hint">Section title (optional)</string>
     <string name="section_shows">Shows</string>
+    <string name="section_icon_color">Icons\' background color</string>
+    <string name="section_icon_color_note">For the places of this section. Favorites with an icon of their own keep it.</string>
     <string name="section_how_many">How many</string>
     <string name="limit_all">All</string>
     <string name="limit_first">The first %1$d</string>

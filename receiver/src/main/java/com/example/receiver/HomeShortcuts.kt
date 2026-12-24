@@ -65,26 +65,31 @@ object HomeShortcuts {
         ShortcutManagerCompat.enableShortcuts(context, listOf(build(context, shortcut)))
     }
 
-    /** "Add to Home screen" on a favorite or a history entry: the place's shortcut, made the first time. */
-    suspend fun addForPlace(context: Context, url: String, title: String) {
+    /**
+     * "Add to Home screen" on a favorite or a history entry: the place's shortcut, made the first time,
+     * with the favorite's own icon ([icon]) if it has one.
+     */
+    suspend fun addForPlace(context: Context, url: String, title: String, icon: ShortcutIcon? = null) {
         if (!isPinSupported(context)) {
             Toast.makeText(context, R.string.home_shortcut_unsupported, Toast.LENGTH_LONG).show()
             return
         }
         val repository = ShortcutsRepository(context)
         val shortcut = repository.shortcuts.first().firstOrNull { it.kind == ShortcutKind.PLACE && it.destination?.url == url }
-            ?: HomeShortcut(HomeShortcut.newId(), title, Destination(title, url)).also { repository.save(it) }
+            ?: HomeShortcut(HomeShortcut.newId(), title, Destination(title, url), icon = icon?.takeUnless { it.isDefault }).also { repository.save(it) }
         requestPin(context, shortcut)
     }
 
-    /** A favorite was renamed: in the shortcuts, where it has its name it takes the new one. */
-    suspend fun onFavoriteRenamed(context: Context, url: String, oldTitle: String, newTitle: String) {
+    /** The name or the link of a favorite was changed: in the shortcuts, where it's as it was it changes too. */
+    suspend fun onFavoriteChanged(context: Context, old: Destination, new: Destination) {
+        // Now a web page: the shortcuts are for places only
+        if (!MapsUtils.isLocationLink(new.url)) return
         val repository = ShortcutsRepository(context)
-        val renamed = repository.shortcuts.first().mapNotNull { shortcut ->
-            shortcut.withFavoriteRenamed(url, oldTitle, newTitle).takeIf { it != shortcut }
+        val changed = repository.shortcuts.first().mapNotNull { shortcut ->
+            shortcut.withFavoriteChanged(old, new).takeIf { it != shortcut }
         }
-        renamed.forEach { repository.save(it) }
-        update(context, renamed)
+        changed.forEach { repository.save(it) }
+        update(context, changed)
     }
 
     /**

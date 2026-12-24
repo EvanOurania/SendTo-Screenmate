@@ -144,7 +144,7 @@ class PlacePagesTest {
                     title = "Vicini",
                     sections = listOf(
                         PlaceSection(title = "Scelti", source = SectionSource.CHOSEN, places = listOf(Destination("Casa", home))),
-                        PlaceSection(source = SectionSource.HISTORY, limit = 3),
+                        PlaceSection(source = SectionSource.HISTORY, limit = 3, iconColor = IconColor.GREEN),
                     )
                 ),
                 PlacePage(sections = listOf(PlaceSection(source = SectionSource.FAVORITES))),
@@ -155,16 +155,30 @@ class PlacePagesTest {
     }
 
     @Test
-    fun aRenamedFavoriteIsRenamedInTheShortcuts() {
-        val place = HomeShortcut("a", "Casa", Destination("Casa", home))
-        assertEquals(HomeShortcut("a", "Home", Destination("Home", home)), place.withFavoriteRenamed(home, "Casa", "Home"))
-        assertEquals("Not with a name of its own", place.copy(name = "Mia"), place.copy(name = "Mia").withFavoriteRenamed(home, "Mia2", "Home"))
+    fun thePlacesHaveTheIconOfTheirSection() {
+        val page = PlacePage(sections = listOf(PlaceSection(source = SectionSource.FAVORITES, iconColor = IconColor.RED), PlaceSection(source = SectionSource.HISTORY)))
+        assertEquals(
+            listOf(SectionSource.FAVORITES to IconColor.RED, SectionSource.HISTORY to null),
+            resolvePages(listOf(page), sources, noDuplicates = false).single().sections.map { it.source to it.iconColor }
+        )
+    }
+
+    @Test
+    fun aChangedFavoriteChangesInTheShortcuts() {
+        val old = Destination("Casa", home)
+        val renamed = Destination("Home", home)
+        val moved = Destination("Casa", work)
+        val place = HomeShortcut("a", "Casa", old)
+        assertEquals(HomeShortcut("a", "Home", renamed), place.withFavoriteChanged(old, renamed))
+        assertEquals(HomeShortcut("a", "Casa", moved), place.withFavoriteChanged(old, moved))
+        assertEquals("A name of its own stays", HomeShortcut("a", "Mia", moved), place.copy(name = "Mia").withFavoriteChanged(old, moved))
+        assertEquals("Another place", place, place.withFavoriteChanged(Destination("Bar", bar), moved))
 
         val chooser = HomeShortcut(
             "b", "", null, kind = ShortcutKind.CHOOSER,
             pages = listOf(PlacePage("p", sections = listOf(PlaceSection("s", source = SectionSource.CHOSEN, places = listOf(Destination("Casa", home), Destination("Bar", bar)))))),
         )
-        val renamed = chooser.withFavoriteRenamed(home, "Casa", "Home")
-        assertEquals(listOf("Home", "Bar"), renamed.pages.single().sections.single().places.map { it.title })
+        val changed = chooser.withFavoriteChanged(old, Destination("Home", work))
+        assertEquals(listOf(Destination("Home", work), Destination("Bar", bar)), changed.pages.single().sections.single().places)
     }
 }

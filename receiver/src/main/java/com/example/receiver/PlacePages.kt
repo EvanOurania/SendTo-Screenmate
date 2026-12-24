@@ -43,6 +43,8 @@ data class PlaceSection(
     val noDuplicates: Boolean = source.canHaveDuplicates,
     /** For [SectionSource.CHOSEN]. */
     val places: List<Destination> = emptyList(),
+    /** Behind its places' icons, except those that have one of their own; null: none. */
+    val iconColor: IconColor? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -51,6 +53,7 @@ data class PlaceSection(
         limit?.let { put("limit", it) }
         put("noDuplicates", noDuplicates)
         put("places", JSONArray(places.map { it.toJson() }))
+        iconColor?.let { put("iconColor", it.key) }
     }
 
     companion object {
@@ -63,6 +66,7 @@ data class PlaceSection(
                 limit = if (json.has("limit")) json.optInt("limit") else null,
                 noDuplicates = json.optBoolean("noDuplicates"),
                 places = places?.let { array -> (0 until array.length()).mapNotNull { Destination.fromJson(array.optJSONObject(it)) } }.orEmpty(),
+                iconColor = json.optString("iconColor").ifBlank { null }?.let { IconColor.fromKey(it) },
             )
         }
     }
@@ -112,6 +116,10 @@ fun List<PlacePage>.withSectionMoved(fromPage: Int, sectionIndex: Int, toPage: I
     }
 }
 
+/** By link, those of the favorites that have one of their own, other than the usual pin. */
+fun List<FavoriteItem>.customIcons(): Map<String, ShortcutIcon> =
+    mapNotNull { item -> item.icon?.takeUnless { it.isDefault }?.let { item.url to it } }.toMap()
+
 /** What the sections take their places from. */
 data class PlaceSources(
     /** In the order of the Favorites screen. */
@@ -119,6 +127,9 @@ data class PlaceSources(
     val history: List<HistoryItem> = emptyList(),
     val stats: List<DestinationStat> = emptyList(),
 ) {
+    /** The icons that the user gave to the places in the favorites, by link: wherever a place is from, it shows its own. */
+    val icons: Map<String, ShortcutIcon> get() = favorites.customIcons()
+
     companion object {
         suspend fun load(context: Context): PlaceSources {
             val favorites = FavoritesRepository(context)
@@ -133,7 +144,8 @@ data class PlaceSources(
     }
 }
 
-data class ShownSection(val title: String, val places: List<Destination>)
+/** [source] and [iconColor]: for the icons of the places without one of their own. */
+data class ShownSection(val title: String, val places: List<Destination>, val source: SectionSource, val iconColor: IconColor?)
 
 data class ShownPage(val title: String, val sections: List<ShownSection>) {
     val isEmpty: Boolean get() = sections.all { it.places.isEmpty() }
@@ -169,7 +181,7 @@ fun resolvePages(pages: List<PlacePage>, sources: PlaceSources, noDuplicates: Bo
             if (noDuplicates) places = places.filter { it.url !in shown }
             section.limit?.let { places = places.take(it) }
             shown += places.map { it.url }
-            ShownSection(section.title, places)
+            ShownSection(section.title, places, section.source, section.iconColor)
         })
     }
 }

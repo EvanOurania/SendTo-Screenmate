@@ -1,5 +1,6 @@
 package com.example.receiver
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -94,9 +97,31 @@ fun ShortcutIconImage(icon: ShortcutIcon?, size: Dp, modifier: Modifier = Modifi
 }
 
 /**
- * Chooses a shortcut's icon: a symbol or letters on a color, or a photo. [label]: the shortcut's name,
- * under the icon as on the Home screen. [onDone] gets null for the icon of the shortcuts without one
- * of their own.
+ * A place's own [icon], or else [fallback]: on a round background of the color [fallbackColor], or without
+ * one in the middle of the same space, so that the names line up.
+ */
+@Composable
+fun PlaceIcon(icon: ShortcutIcon?, fallback: Painter, fallbackColor: IconColor? = null, fallbackSize: Dp = 24.dp) {
+    if (icon != null) {
+        ShortcutIconImage(icon, size = 40.dp)
+        return
+    }
+    val context = LocalContext.current
+    val background = if (fallbackColor != null) Modifier.background(Color(fallbackColor.background(context)), CircleShape) else Modifier
+    Box(modifier = Modifier.size(40.dp).then(background), contentAlignment = Alignment.Center) {
+        Icon(
+            fallback,
+            contentDescription = null,
+            tint = if (fallbackColor != null) Color(fallbackColor.foreground(context)) else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(if (fallbackColor != null) 24.dp else fallbackSize)
+        )
+    }
+}
+
+/**
+ * Chooses the icon of a shortcut or a favorite: a symbol or letters on a color, or a photo. [label]:
+ * its name, under the icon as on the Home screen. [onDone] gets null for the icon of the shortcuts
+ * without one of their own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,20 +129,48 @@ fun IconPickerScreen(initial: ShortcutIcon?, label: String, onDone: (ShortcutIco
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var icon by remember { mutableStateOf(initial ?: ShortcutIcon()) }
-    var importingPhoto by remember { mutableStateOf(false) }
+    // Being read or saved
+    var isPhotoBusy by remember { mutableStateOf(false) }
+    // The photo being moved and resized, and the one the icon has, which can be again until the icon is done
+    var placing by remember { mutableStateOf<PlacedPhoto?>(null) }
+    var placed by remember { mutableStateOf<PlacedPhoto?>(null) }
     val photoError = stringResource(R.string.icon_photo_error)
-    // A copy of it is kept, so no permission to read it is needed later
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        importingPhoto = true
+        isPhotoBusy = true
         scope.launch {
-            val name = ShortcutIcons.importPhoto(context, uri)
-            importingPhoto = false
-            if (name != null) icon = icon.copy(type = IconType.PHOTO, photo = name)
+            val photo = ShortcutIcons.loadPhoto(context, uri)
+            isPhotoBusy = false
+            if (photo != null) placing = PlacedPhoto(photo, PhotoPlacement(photo.width, photo.height))
             else Toast.makeText(context, photoError, Toast.LENGTH_LONG).show()
         }
     }
     fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    placing?.let { (photo, initialPlacement) ->
+        PhotoPlacementScreen(
+            photo = photo,
+            initial = initialPlacement,
+            background = Color(icon.color.background(context)),
+            onDone = { placement ->
+                placing = null
+                isPhotoBusy = true
+                scope.launch {
+                    // A copy of it is kept, so no permission to read it is needed later
+                    val name = ShortcutIcons.savePhoto(context, photo, placement)
+                    isPhotoBusy = false
+                    if (name != null) {
+                        icon = icon.copy(type = IconType.PHOTO, photo = name)
+                        placed = PlacedPhoto(photo, placement)
+                    } else {
+                        Toast.makeText(context, photoError, Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = { placing = null }
+        )
+        return
+    }
 
     BackHandler(onBack = onDismiss)
     Scaffold(
@@ -131,7 +184,7 @@ fun IconPickerScreen(initial: ShortcutIcon?, label: String, onDone: (ShortcutIco
                     }
                 },
                 actions = {
-                    TextButton(onClick = { onDone(icon.takeUnless { it.isDefault }) }, enabled = icon.isComplete) {
+                    TextButton(onClick = { onDone(icon.takeUnless { it.isDefault }) }, enabled = icon.isComplete && !isPhotoBusy) {
                         Text(stringResource(R.string.done))
                     }
                 }
@@ -204,9 +257,12 @@ fun IconPickerScreen(initial: ShortcutIcon?, label: String, onDone: (ShortcutIco
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        if (importingPhoto) {
+                        if (isPhotoBusy) {
                             CircularProgressIndicator()
                         } else {
+                            placed?.let { current ->
+                                Button(onClick = { placing = current }) { Text(stringResource(R.string.photo_place)) }
+                            }
                             Button(onClick = ::choosePhoto) {
                                 Text(stringResource(if (icon.photo == null) R.string.icon_choose_photo else R.string.icon_other_photo))
                             }
@@ -218,62 +274,94 @@ fun IconPickerScreen(initial: ShortcutIcon?, label: String, onDone: (ShortcutIco
                             textAlign = TextAlign.Center
                         )
                     }
+                    SectionHeader(stringResource(R.string.icon_photo_background))
+                    Text(
+                        stringResource(R.string.icon_photo_background_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    ColorChoice(icon.color, onChoose = { icon = icon.copy(color = it) })
                 }
             }
         }
     }
 }
 
-/** The background colors, as circles, and those of the device's theme: the chosen one has a tick. */
+private data class PlacedPhoto(val photo: Bitmap, val placement: PhotoPlacement)
+
+/**
+ * The background colors, as circles, and those of the device's theme: the chosen one has a tick.
+ * [onChooseNone]: when there can be none ([selected] null), which comes first. [themeNote]: what
+ * happens when the theme changes.
+ */
 @Composable
-private fun ColorChoice(selected: IconColor, onChoose: (IconColor) -> Unit) {
+fun ColorChoice(
+    selected: IconColor?,
+    onChoose: (IconColor) -> Unit,
+    onChooseNone: (() -> Unit)? = null,
+    themeNote: String? = stringResource(R.string.icon_theme_colors_note),
+) {
     val (theme, fixed) = IconColor.entries.partition { it.isTheme }
-    ColorRow(fixed, selected, onChoose)
+    ColorRow(fixed, selected, onChoose, onChooseNone)
     if (IconColor.isThemeAvailable) {
         Text(
             stringResource(R.string.icon_theme_colors),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (themeNote == null) 12.dp else 4.dp)
         )
-        Text(
-            stringResource(R.string.icon_theme_colors_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
-        )
+        if (themeNote != null) {
+            Text(
+                themeNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+        }
         ColorRow(theme, selected, onChoose)
     }
 }
 
 @Composable
-private fun ColorRow(colors: List<IconColor>, selected: IconColor, onChoose: (IconColor) -> Unit) {
+private fun ColorRow(colors: List<IconColor>, selected: IconColor?, onChoose: (IconColor) -> Unit, onChooseNone: (() -> Unit)? = null) {
     val context = LocalContext.current
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (onChooseNone != null) {
+            ColorCircle(Color.Transparent, stringResource(R.string.color_none), isSelected = selected == null, onClick = onChooseNone) {
+                Icon(Icons.Default.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         for (color in colors) {
             val isSelected = color == selected
-            val name = stringResource(color.label)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color(color.background(context)))
-                    // Also the white one shows on a light background
-                    .border(
-                        width = if (isSelected) 3.dp else 1.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape = CircleShape
-                    )
-                    .selectable(selected = isSelected, onClick = { onChoose(color) }, role = Role.RadioButton)
-                    .semantics { contentDescription = name },
-                contentAlignment = Alignment.Center
-            ) {
+            ColorCircle(Color(color.background(context)), stringResource(color.label), isSelected, onClick = { onChoose(color) }) {
                 if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = Color(color.foreground(context)))
             }
         }
+    }
+}
+
+@Composable
+private fun ColorCircle(color: Color, name: String, isSelected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(color)
+            // Also the white one shows on a light background
+            .border(
+                width = if (isSelected) 3.dp else 1.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = CircleShape
+            )
+            .selectable(selected = isSelected, onClick = onClick, role = Role.RadioButton)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 

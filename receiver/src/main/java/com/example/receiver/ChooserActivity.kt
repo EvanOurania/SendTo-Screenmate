@@ -86,7 +86,8 @@ class ChooserActivity : ComponentActivity() {
             closeInstant()
             return
         }
-        val pages = shortcut.shownPages(PlaceSources.load(this))
+        val sources = PlaceSources.load(this)
+        val pages = shortcut.shownPages(sources)
         var picked = false
         enableEdgeToEdge() // Keeps the status bar transparent too
         setContent {
@@ -94,6 +95,7 @@ class ChooserActivity : ComponentActivity() {
                 PlaceChooserContent(
                     title = shortcut.label(this),
                     pages = pages,
+                    icons = sources.icons,
                     onPick = { place ->
                         // Once, also when tapped twice quickly
                         if (!picked) {

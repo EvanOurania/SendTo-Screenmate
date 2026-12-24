@@ -27,12 +27,9 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -71,10 +68,16 @@ private val CARD_PADDING = 24.dp
 /**
  * A shortcut's place chooser (see [PlacePage]): a card like the navigation app chooser, with a page at
  * a time and a swipe to the next one. Side by side, as many as fit, on wide screens. Shown by
- * [ChooserActivity].
+ * [ChooserActivity]. [icons]: the places' own (see [PlaceSources.icons]).
  */
 @Composable
-fun PlaceChooserContent(title: String, pages: List<ShownPage>, onPick: (Destination) -> Unit, onClose: () -> Unit) {
+fun PlaceChooserContent(
+    title: String,
+    pages: List<ShownPage>,
+    icons: Map<String, ShortcutIcon>,
+    onPick: (Destination) -> Unit,
+    onClose: () -> Unit,
+) {
     // The card fades in when the chooser opens
     val cardAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) { cardAlpha.animateTo(1f, tween(durationMillis = 400)) }
@@ -152,6 +155,7 @@ fun PlaceChooserContent(title: String, pages: List<ShownPage>, onPick: (Destinat
                     PageContent(
                         pages[index],
                         heading,
+                        icons = icons,
                         onPick = onPick,
                         modifier = Modifier.onSizeChanged { pageHeights[index] = it.height }
                     )
@@ -228,7 +232,13 @@ private fun PageDots(count: Int, perScreen: Int, pagerState: PagerState) {
 }
 
 @Composable
-private fun PageContent(page: ShownPage, heading: String?, onPick: (Destination) -> Unit, modifier: Modifier = Modifier) {
+private fun PageContent(
+    page: ShownPage,
+    heading: String?,
+    icons: Map<String, ShortcutIcon>,
+    onPick: (Destination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         if (heading != null) {
             item { GroupTitle(heading, MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp)) }
@@ -251,7 +261,7 @@ private fun PageContent(page: ShownPage, heading: String?, onPick: (Destination)
             if (section.title.isNotBlank()) {
                 item { GroupTitle(section.title, MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = if (index > 0) 0.dp else 4.dp)) }
             }
-            items(section.places) { place -> PlaceOption(place, onClick = { onPick(place) }) }
+            items(section.places) { place -> PlaceOption(place, icons[place.url], section, onClick = { onPick(place) }) }
         }
     }
 }
@@ -267,9 +277,9 @@ private fun GroupTitle(text: String, style: TextStyle, modifier: Modifier = Modi
     )
 }
 
-/** Like the navigation app chooser's buttons. */
+/** Like the navigation app chooser's buttons. [icon]: the place's own; without one, it has that of its [section]. */
 @Composable
-private fun PlaceOption(place: Destination, onClick: () -> Unit) {
+private fun PlaceOption(place: Destination, icon: ShortcutIcon?, section: ShownSection, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 4.dp),
@@ -280,7 +290,7 @@ private fun PlaceOption(place: Destination, onClick: () -> Unit) {
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+            PlaceIcon(icon, fallback = sourceIcon(section.source), fallbackColor = section.iconColor, fallbackSize = 28.dp)
             Spacer(modifier = Modifier.width(16.dp))
             Text(
                 text = place.title.ifBlank { stringResource(R.string.history_untitled) },

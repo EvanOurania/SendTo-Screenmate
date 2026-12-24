@@ -87,6 +87,14 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".FavoriteEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Receiver"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".NtfyListenerService"
             android:enabled="true"

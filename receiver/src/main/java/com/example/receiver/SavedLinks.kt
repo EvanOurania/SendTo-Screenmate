@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -101,11 +102,22 @@ fun copyText(context: Context, text: String) {
 }
 
 /**
- * Long-pressing a favorite or a history entry: renaming it (the favorites, [onRename]) and, for a place,
- * adding a shortcut that navigates to it to the Home screen. Put it in the same Box as the card.
+ * Long-pressing a favorite or a history entry: renaming it, editing its address or link and changing its
+ * icon (the favorites: [onRename], [onEdit] and [onChangeIcon]) and, for a place, adding a shortcut that
+ * navigates to it to the Home screen, with [icon] if the favorite has its own. Put it in the same Box as
+ * the card.
  */
 @Composable
-fun SavedLinkMenu(expanded: Boolean, onDismiss: () -> Unit, url: String, title: String, onRename: (() -> Unit)? = null) {
+fun SavedLinkMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    url: String,
+    title: String,
+    icon: ShortcutIcon? = null,
+    onRename: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onChangeIcon: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -119,12 +131,32 @@ fun SavedLinkMenu(expanded: Boolean, onDismiss: () -> Unit, url: String, title: 
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
             )
         }
+        if (onEdit != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.edit_address)) },
+                onClick = {
+                    onDismiss()
+                    onEdit()
+                },
+                leadingIcon = { Icon(Icons.Default.Place, contentDescription = null) }
+            )
+        }
+        if (onChangeIcon != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.change_icon)) },
+                onClick = {
+                    onDismiss()
+                    onChangeIcon()
+                },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_palette), contentDescription = null) }
+            )
+        }
         if (MapsUtils.isLocationLink(url)) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.add_to_home_screen)) },
                 onClick = {
                     onDismiss()
-                    scope.launch { HomeShortcuts.addForPlace(context, url, title) }
+                    scope.launch { HomeShortcuts.addForPlace(context, url, title, icon) }
                 },
                 leadingIcon = { Icon(Icons.Default.Home, contentDescription = null) }
             )

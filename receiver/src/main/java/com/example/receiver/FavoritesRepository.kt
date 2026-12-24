@@ -15,7 +15,7 @@ import java.text.Collator
 
 private val Context.favoritesDataStore: DataStore<Preferences> by preferencesDataStore(name = "favorites")
 
-/** A link saved from the history. A link is in the favorites only once. */
+/** A saved link: from the history, shared by another app or typed. A link is in the favorites only once. */
 data class FavoriteItem(
     val title: String,
     val url: String,
@@ -27,7 +27,39 @@ data class FavoriteItem(
     val pinned: Boolean = false,
     /** The position among the pinned favorites, which the user sorts by hand. */
     val pinOrder: Int = 0,
-)
+    /** Its own icon; null: the one all those like it have (see [shownIcon]). */
+    val icon: ShortcutIcon? = null,
+) {
+    val shownIcon: ShortcutIcon get() = icon ?: defaultIcon(url)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("title", title)
+        put("url", url)
+        put("addedAt", addedAt)
+        put("lastOpenedAt", lastOpenedAt)
+        put("openCount", openCount)
+        put("pinned", pinned)
+        put("pinOrder", pinOrder)
+        icon?.let { put("icon", it.toJson()) }
+    }
+
+    companion object {
+        /** Without one of its own: a pin for a place, a compass for a web page or a text. */
+        fun defaultIcon(url: String): ShortcutIcon =
+            if (MapsUtils.isLocationLink(url)) ShortcutIcon() else ShortcutIcon(symbol = ShortcutSymbol.EXPLORE)
+
+        fun fromJson(json: JSONObject) = FavoriteItem(
+            title = json.optString("title"),
+            url = json.optString("url"),
+            addedAt = json.optLong("addedAt"),
+            lastOpenedAt = json.optLong("lastOpenedAt"),
+            openCount = json.optInt("openCount"),
+            pinned = json.optBoolean("pinned"),
+            pinOrder = json.optInt("pinOrder"),
+            icon = ShortcutIcon.fromJson(json.optJSONObject("icon")),
+        )
+    }
+}
 
 /** How the favorites that aren't pinned are sorted. */
 enum class FavoritesSort(val key: String, @param:StringRes val label: Int) {
@@ -72,14 +104,14 @@ class FavoritesRepository(private val context: Context) {
     }
 
     /** False if the link is in the favorites already. */
-    suspend fun add(title: String, url: String): Boolean {
+    suspend fun add(title: String, url: String, icon: ShortcutIcon? = null): Boolean {
         var isAdded = false
         edit { items ->
             if (items.any { it.url == url }) {
                 items
             } else {
                 isAdded = true
-                items + FavoriteItem(title, url, addedAt = System.currentTimeMillis())
+                items + FavoriteItem(title, url, addedAt = System.currentTimeMillis(), icon = icon)
             }
         }
         return isAdded
@@ -92,6 +124,24 @@ class FavoritesRepository(private val context: Context) {
 
     suspend fun rename(url: String, title: String) = edit { items ->
         items.map { if (it.url == url) it.copy(title = title) else it }
+    }
+
+    /** Changes all that the user can of the favorite [url]. False if another one has the link [newUrl] already. */
+    suspend fun change(url: String, title: String, newUrl: String, icon: ShortcutIcon?): Boolean {
+        var isChanged = false
+        edit { items ->
+            if (newUrl != url && items.any { it.url == newUrl }) {
+                items
+            } else {
+                isChanged = true
+                items.map { if (it.url == url) it.copy(title = title, url = newUrl, icon = icon) else it }
+            }
+        }
+        return isChanged
+    }
+
+    suspend fun setIcon(url: String, icon: ShortcutIcon) = edit { items ->
+        items.map { if (it.url == url) it.copy(icon = icon) else it }
     }
 
     suspend fun recordOpen(url: String) = edit { items ->
@@ -112,33 +162,12 @@ class FavoritesRepository(private val context: Context) {
     private suspend fun edit(transform: (List<FavoriteItem>) -> List<FavoriteItem>) {
         context.favoritesDataStore.edit { preferences ->
             val items = transform(read(preferences))
-            preferences[FAVORITES_KEY] = JSONArray(items.map { toJson(it) }).toString()
+            preferences[FAVORITES_KEY] = JSONArray(items.map { it.toJson() }).toString()
         }
     }
 
     private fun read(preferences: Preferences): List<FavoriteItem> {
         val jsonArray = JSONArray(preferences[FAVORITES_KEY] ?: "[]")
-        return (0 until jsonArray.length()).map { i ->
-            val obj = jsonArray.getJSONObject(i)
-            FavoriteItem(
-                title = obj.optString("title"),
-                url = obj.optString("url"),
-                addedAt = obj.optLong("addedAt"),
-                lastOpenedAt = obj.optLong("lastOpenedAt"),
-                openCount = obj.optInt("openCount"),
-                pinned = obj.optBoolean("pinned"),
-                pinOrder = obj.optInt("pinOrder"),
-            )
-        }
-    }
-
-    private fun toJson(item: FavoriteItem) = JSONObject().apply {
-        put("title", item.title)
-        put("url", item.url)
-        put("addedAt", item.addedAt)
-        put("lastOpenedAt", item.lastOpenedAt)
-        put("openCount", item.openCount)
-        put("pinned", item.pinned)
-        put("pinOrder", item.pinOrder)
+        return (0 until jsonArray.length()).map { FavoriteItem.fromJson(jsonArray.getJSONObject(it)) }
     }
 }

@@ -81,12 +81,14 @@ object ChooserOverlay {
     fun showPlaces(context: Context, shortcut: HomeShortcut, navigator: NavigatorSettings) {
         showWindow(context, shortcut.id) { window ->
             val appContext = context.applicationContext
-            val pages = shortcut.shownPages(PlaceSources.load(appContext))
+            val sources = PlaceSources.load(appContext)
+            val pages = shortcut.shownPages(sources)
             var picked = false
             window.setContent {
                 PlaceChooserContent(
                     title = shortcut.label(appContext),
                     pages = pages,
+                    icons = sources.icons,
                     onPick = { place ->
                         // Once, also when tapped twice quickly
                         if (!picked) {

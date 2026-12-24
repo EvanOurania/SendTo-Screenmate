@@ -95,7 +95,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             HomeShortcuts.importLegacy(this@MainActivity)
             DestinationStatsRepository(this@MainActivity).ensureSeeded()
-            ShortcutIcons.deleteUnusedPhotos(this@MainActivity, ShortcutsRepository(this@MainActivity).shortcuts.first())
+            ShortcutIcons.deleteUnusedPhotos(
+                this@MainActivity,
+                ShortcutsRepository(this@MainActivity).shortcuts.first().mapNotNull { it.icon } +
+                    FavoritesRepository(this@MainActivity).favorites.first().mapNotNull { it.icon }
+            )
             HomeShortcuts.refreshThemeIcons(this@MainActivity)
         }
         setContent {

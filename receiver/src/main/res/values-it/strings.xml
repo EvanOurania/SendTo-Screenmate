@@ -64,7 +64,10 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="section_favorites">Preferiti</string>
     <string name="section_history_and_favorites">Preferiti e cronologia</string>
     <string name="section_settings">Impostazioni</string>
-    <string name="no_favorites">Nessun preferito.\nScorri una voce della cronologia verso sinistra per aggiungerla, oppure condividi un link da un\'altra app con “Aggiungi ai preferiti”.</string>
+    <string name="no_favorites">Nessun preferito.\nTocca + per aggiungerne uno, scorri una voce della cronologia verso sinistra, oppure condividi un link da un\'altra app con “Aggiungi ai preferiti”.</string>
+    <string name="new_favorite">Nuovo preferito</string>
+    <string name="edit_favorite">Modifica preferito</string>
+    <string name="edit_address">Modifica indirizzo o link</string>
     <string name="add_to_favorites">Aggiungi ai preferiti</string>
     <string name="added_to_favorites">Aggiunto ai preferiti</string>
     <string name="already_in_favorites">Già nei preferiti</string>
@@ -127,8 +130,14 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="icon_letters_hint">Lettere o emoji</string>
     <string name="icon_choose_photo">Scegli dalla galleria</string>
     <string name="icon_other_photo">Scegli un\'altra foto</string>
-    <string name="icon_photo_note">Si vede la parte centrale della foto, nella forma delle icone della Home</string>
+    <string name="icon_photo_note">Dopo aver scelto la foto puoi spostarla e ridimensionarla. Sulla Home prende la forma delle altre icone.</string>
+    <string name="icon_photo_background">Colore di sfondo</string>
+    <string name="icon_photo_background_note">Si vede dove la foto non arriva o è trasparente</string>
+    <string name="photo_place">Sposta e ridimensiona</string>
+    <string name="photo_place_note">Trascina la foto per spostarla. Per ridimensionarla usa due dita oppure la barra qui sotto. Fuori dal cerchio la foto può non vedersi: dipende dalla forma delle icone sulla Home.</string>
+    <string name="photo_size">Dimensione</string>
     <string name="icon_photo_error">Non è stato possibile aprire la foto</string>
+    <string name="color_none">Nessuno</string>
     <string name="color_white">Bianco</string>
     <string name="color_teal">Verde acqua</string>
     <string name="color_blue">Blu</string>
@@ -154,6 +163,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="no_sections">Nessuna sezione: aggiungine una per scegliere quali luoghi mostrare</string>
     <string name="section_title_hint">Titolo della sezione (facoltativo)</string>
     <string name="section_shows">Cosa mostra</string>
+    <string name="section_icon_color">Colore di sfondo delle icone</string>
+    <string name="section_icon_color_note">Vale per i luoghi di questa sezione. I preferiti con un\'icona propria mantengono la loro.</string>
     <string name="section_how_many">Quanti</string>
     <string name="limit_all">Tutti</string>
     <string name="limit_first">I primi %1$d</string>

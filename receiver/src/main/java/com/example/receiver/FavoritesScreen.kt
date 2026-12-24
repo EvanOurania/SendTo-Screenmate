@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -23,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -61,9 +65,10 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * Links saved from the history (swiped to the left there). The pinned ones come first, in the order the
- * user drags them into; the others are sorted as chosen in the top bar. Swiping one to the right deletes
- * it, to the left pins it (or unpins it).
+ * The saved links: from the history (swiped to the left there), shared by other apps, or typed in
+ * [FavoriteEditorActivity]. The pinned ones come first, in the order the user drags them into; the others
+ * are sorted as chosen in the top bar. Swiping one to the right deletes it, to the left pins it (or
+ * unpins it).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +92,7 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
             onRename = { title ->
                 scope.launch {
                     repository.rename(item.url, title)
-                    HomeShortcuts.onFavoriteRenamed(context, item.url, item.title, title)
+                    HomeShortcuts.onFavoriteChanged(context, Destination(item.title, item.url), Destination(title, item.url))
                 }
             },
             onDismiss = { renamedItem = null }
@@ -131,6 +136,18 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // The bottom is the navigation bar's (navigationPadding)
+        contentWindowInsets = WindowInsets(0),
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { context.startActivity(FavoriteEditorActivity.intent(context, null)) },
+                icon = { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_favorite)) },
+                text = { Text(stringResource(R.string.new_favorite)) },
+                // Only the + once scrolled, to cover less of the favorites
+                expanded = !lazyListState.canScrollBackward,
+                modifier = Modifier.padding(bottom = navigationPadding.calculateBottomPadding())
+            )
+        },
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.section_favorites), fontWeight = FontWeight.Medium) },
@@ -187,7 +204,8 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = scaffoldPadding.calculateTopPadding() + 16.dp,
-                    bottom = navigationPadding.calculateBottomPadding() + 32.dp,
+                    // Room for the button that adds one
+                    bottom = navigationPadding.calculateBottomPadding() + 96.dp,
                     start = 16.dp,
                     end = 16.dp
                 ),
@@ -215,6 +233,8 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                                     scope.launch { repository.recordOpen(item.url) }
                                 },
                                 onRename = { renamedItem = item },
+                                onEdit = { context.startActivity(FavoriteEditorActivity.intent(context, item.url)) },
+                                onChangeIcon = { context.startActivity(FavoriteEditorActivity.iconIntent(context, item.url)) },
                                 onTogglePin = { scope.launch { repository.setPinned(item.url, !item.pinned) } },
                                 dragHandle = {
                                     // Dragging it moves the favorite among the pinned ones
@@ -250,6 +270,8 @@ private fun FavoriteItemCard(
     item: FavoriteItem,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    onEdit: () -> Unit,
+    onChangeIcon: () -> Unit,
     onTogglePin: () -> Unit,
     dragHandle: @Composable () -> Unit,
 ) {
@@ -263,6 +285,8 @@ private fun FavoriteItemCard(
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                ShortcutIconImage(item.shownIcon, size = 40.dp)
+                Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Text(
                         text = item.title.ifBlank { stringResource(R.string.history_untitled) },
@@ -292,7 +316,10 @@ private fun FavoriteItemCard(
             onDismiss = { showMenu = false },
             url = item.url,
             title = item.title,
-            onRename = onRename
+            icon = item.icon,
+            onRename = onRename,
+            onEdit = onEdit,
+            onChangeIcon = onChangeIcon
         )
     }
 }

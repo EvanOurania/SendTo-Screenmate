@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -98,7 +99,8 @@ private fun FavoritePlaces(onPick: (Destination) -> Unit) {
     val places = remember(favorites, sort) {
         favorites?.let { items -> sortFavorites(items.filter { MapsUtils.isLocationLink(it.url) }, sort).map { Destination(it.title, it.url) } }
     }
-    PlaceList(places, Icons.Default.Star, onPick)
+    val icons = remember(favorites) { favorites.orEmpty().customIcons() }
+    PlaceList(places, Icons.Default.Star, onPick, icons)
 }
 
 /** The newest first, each place once. */
@@ -112,9 +114,14 @@ private fun HistoryPlaces(onPick: (Destination) -> Unit) {
     PlaceList(places, Icons.Default.Place, onPick)
 }
 
-/** [places]: null while loading. */
+/** [places]: null while loading. [icons]: by link, those of the places that have their own instead of [icon]. */
 @Composable
-private fun PlaceList(places: List<Destination>?, icon: ImageVector, onPick: (Destination) -> Unit) {
+private fun PlaceList(
+    places: List<Destination>?,
+    icon: ImageVector,
+    onPick: (Destination) -> Unit,
+    icons: Map<String, ShortcutIcon> = emptyMap(),
+) {
     when {
         places == null -> {}
         places.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -129,7 +136,7 @@ private fun PlaceList(places: List<Destination>?, icon: ImageVector, onPick: (De
                     supportingContent = {
                         Text(place.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                     },
-                    leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = { PlaceIcon(icons[place.url], fallback = rememberVectorPainter(icon)) },
                     modifier = Modifier.clickable { onPick(place) }
                 )
             }

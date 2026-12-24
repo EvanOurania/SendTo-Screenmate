@@ -85,15 +85,15 @@ data class HomeShortcut(
         ShortcutKind.CHOOSER -> pages.any { it.sections.isNotEmpty() }
     }
 
-    /** A favorite was renamed: where it has the old name, it takes the new one. */
-    fun withFavoriteRenamed(url: String, oldTitle: String, newTitle: String): HomeShortcut {
-        fun Destination.renamed() = if (this.url == url && title == oldTitle) copy(title = newTitle) else this
-        val renamedHere = kind == ShortcutKind.PLACE && destination?.url == url && name == oldTitle
+    /** A favorite was given another name or link: where it's as it was ([old]), it becomes [new]. */
+    fun withFavoriteChanged(old: Destination, new: Destination): HomeShortcut {
+        fun Destination.changed() = if (this == old) new else this
+        val isNamedAfterIt = kind == ShortcutKind.PLACE && destination?.url == old.url && name == old.title
         return copy(
-            name = if (renamedHere) newTitle else name,
-            destination = if (renamedHere) destination?.copy(title = newTitle) else destination,
+            name = if (isNamedAfterIt) new.title else name,
+            destination = if (isNamedAfterIt) new else destination?.changed(),
             pages = pages.map { page ->
-                page.copy(sections = page.sections.map { section -> section.copy(places = section.places.map { it.renamed() }) })
+                page.copy(sections = page.sections.map { section -> section.copy(places = section.places.map { it.changed() }) })
             },
         )
     }
