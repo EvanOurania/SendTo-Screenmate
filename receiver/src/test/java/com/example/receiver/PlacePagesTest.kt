@@ -168,10 +168,12 @@ class PlacePagesTest {
         val old = Destination("Casa", home)
         val renamed = Destination("Home", home)
         val moved = Destination("Casa", work)
-        val place = HomeShortcut("a", "Casa", old)
-        assertEquals(HomeShortcut("a", "Home", renamed), place.withFavoriteChanged(old, renamed))
-        assertEquals(HomeShortcut("a", "Casa", moved), place.withFavoriteChanged(old, moved))
-        assertEquals("A name of its own stays", HomeShortcut("a", "Mia", moved), place.copy(name = "Mia").withFavoriteChanged(old, moved))
+        // The same creation time for all, which otherwise is the current one
+        fun shortcut(name: String, destination: Destination) = HomeShortcut("a", name, destination, createdAt = 1)
+        val place = shortcut("Casa", old)
+        assertEquals(shortcut("Home", renamed), place.withFavoriteChanged(old, renamed))
+        assertEquals(shortcut("Casa", moved), place.withFavoriteChanged(old, moved))
+        assertEquals("A name of its own stays", shortcut("Mia", moved), place.copy(name = "Mia").withFavoriteChanged(old, moved))
         assertEquals("Another place", place, place.withFavoriteChanged(Destination("Bar", bar), moved))
 
         val chooser = HomeShortcut(
