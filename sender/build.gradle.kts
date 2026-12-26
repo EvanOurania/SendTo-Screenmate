@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.evanourania.screenmate.sender"
         minSdk = 24
         targetSdk = 37
-        versionCode = 122
-        versionName = "1.8.0"
+        versionCode = 123
+        versionName = "1.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
