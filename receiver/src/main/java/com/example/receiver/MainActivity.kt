@@ -409,6 +409,18 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
                         
+                        // Section: Instructions
+                        SectionHeader(stringResource(R.string.section_instructions))
+                        SettingsGroupCard {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = AnnotatedString.fromHtml(stringResource(R.string.ntfy_instructions)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
                         // Section: Permissions
                         if (isBatteryOptimized || !canDrawOverlays) {
                             SectionHeader(stringResource(R.string.section_permissions))
@@ -698,18 +710,6 @@ fun ReceiverScreen(navigationPadding: PaddingValues) {
                         // Section: Updates
                         SectionHeader(stringResource(com.example.updater.R.string.update_section))
                         SettingsGroupCard { UpdateSettings() }
-
-                        // Section: Instructions
-                        SectionHeader(stringResource(R.string.section_instructions))
-                        SettingsGroupCard {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = AnnotatedString.fromHtml(stringResource(R.string.ntfy_instructions)),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                         
                         Spacer(modifier = Modifier.height(32.dp))
                     }

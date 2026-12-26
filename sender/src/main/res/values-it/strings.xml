@@ -15,7 +15,7 @@
     <string name="ntfy_topic_label">Topic</string>
     <string name="ntfy_instructions"><![CDATA[<b>Passaggi per l\'accoppiamento:</b><br><br>
 1. Sul dispositivo <b>Ricevitore</b>, premi <b>\"Genera Topic e Chiave\"</b> (se l\'hai già fatto, premi <b>\"Mostra QR code per il Sender\"</b>).<br><br>
-2. Su questo telefono, premi <b>\"Scansiona QR Ricevitore\"</b> qui sopra e inquadra il QR code sul ricevitore. Oppure scrivi il server, il topic e la chiave che il ricevitore mostra nelle sue impostazioni.<br><br>
+2. Su questo telefono, premi <b>\"Scansiona QR Ricevitore\"</b> qui sotto e inquadra il QR code sul ricevitore. Oppure scrivi il server, il topic e la chiave che il ricevitore mostra nelle sue impostazioni.<br><br>
 3. Fatto: in Google Maps premi <b>Condividi</b> su un luogo o un percorso e scegli <b>SendTo ScreenMate</b>.]]></string>
 
     <string name="sending_progress">Invio…</string>

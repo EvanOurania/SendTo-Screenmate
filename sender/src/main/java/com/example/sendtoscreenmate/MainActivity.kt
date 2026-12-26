@@ -349,7 +349,18 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = navigationPadding.calculateBottomPadding() + 32.dp),
         ) {
-            
+            SectionHeader(stringResource(R.string.section_instructions))
+            SettingsGroupCard {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val instr = if (currentService == WebhookRepository.SERVICE_NTFY) R.string.ntfy_instructions else R.string.macrodroid_instructions
+                    Text(
+                        text = AnnotatedString.fromHtml(stringResource(instr)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             SectionHeader(stringResource(R.string.section_service))
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -389,18 +400,6 @@ fun SettingsScreen(repository: WebhookRepository, navigationPadding: PaddingValu
 
             SectionHeader(stringResource(com.example.updater.R.string.update_section))
             SettingsGroupCard { UpdateSettings() }
-
-            SectionHeader(stringResource(R.string.section_instructions))
-            SettingsGroupCard {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    val instr = if (currentService == WebhookRepository.SERVICE_NTFY) R.string.ntfy_instructions else R.string.macrodroid_instructions
-                    Text(
-                        text = AnnotatedString.fromHtml(stringResource(instr)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
     }
 }

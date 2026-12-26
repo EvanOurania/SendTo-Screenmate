@@ -6,7 +6,7 @@
     <string name="ntfy_topic_label">Topic (Argomento)</string>
     <string name="stop_ntfy">Interrompi Ascolto</string>
     <string name="ntfy_instructions"><![CDATA[<b>Come configurare:</b><br><br>
-1. <b>Permessi:</b> se in alto compaiono i pulsanti <b>\"Attiva Sovrapposizione\"</b> e <b>\"Disabilita Ottimizzazione Batteria\"</b>, premili e concedi i permessi. Servono per aprire i link in automatico e per restare sempre in ascolto.<br><br>
+1. <b>Permessi:</b> se qui sotto compaiono i pulsanti <b>\"Attiva Sovrapposizione\"</b> e <b>\"Disabilita Ottimizzazione Batteria\"</b>, premili e concedi i permessi. Servono per aprire i link in automatico e per restare sempre in ascolto.<br><br>
 2. <b>Accoppiamento:</b> premi <b>\"Genera Topic e Chiave\"</b>. Il servizio si avvia da solo e compare il QR code.<br><br>
 3. <b>Sul telefono:</b> apri <b>SendTo ScreenMate</b>, vai in <b>Impostazioni Invio</b>, premi <b>\"Scansiona QR Ricevitore\"</b> e inquadra il QR code.<br><br>
 4. <b>Uso:</b> in Google Maps scegli un luogo o un percorso, premi <b>Condividi</b> e seleziona <b>SendTo ScreenMate</b>. Qui si aprirà in automatico con il navigatore scelto in <b>Apertura Automatica</b>.<br><br>

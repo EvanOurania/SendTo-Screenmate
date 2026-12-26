@@ -17,7 +17,7 @@
     <string name="ntfy_topic_label">Topic</string>
     <string name="ntfy_instructions"><![CDATA[<b>Pairing Steps:</b><br><br>
 1. On the <b>Receiver</b> device, tap <b>\"Generate Topic and Key\"</b> (if you already did, tap <b>\"Show QR code for the Sender\"</b>).<br><br>
-2. On this phone, tap <b>\"Scan Receiver QR\"</b> above and point the camera at the QR code on the Receiver. Or type the server, the topic and the key that the Receiver shows in its settings.<br><br>
+2. On this phone, tap <b>\"Scan Receiver QR\"</b> below and point the camera at the QR code on the Receiver. Or type the server, the topic and the key that the Receiver shows in its settings.<br><br>
 3. Done: in Google Maps tap <b>Share</b> on a place or a route and choose <b>SendTo ScreenMate</b>.]]></string>
 
     <string name="sending_progress">Sending…</string>
