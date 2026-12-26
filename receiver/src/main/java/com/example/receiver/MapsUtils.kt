@@ -52,14 +52,36 @@ object MapsUtils {
     private val PLACE_TEXT_PARAM = Regex("[?&](?:q|query)=([^&#]+)")
     // The label of the place in a geo: link, after its coordinates or address
     private val GEO_LABEL = Regex("\\([^()]*\\)$")
-    // After the street, between commas: "197", "12/A", "12 bis", "snc" (a street without numbers)
-    private val HOUSE_NUMBER = Regex("\\d{1,4}(\\s?[a-z]{1,3})?(\\s?[/-]\\s?\\w{1,4})?|snc", RegexOption.IGNORE_CASE)
+    // After the street, between commas: "197", "12/A", "12 bis", "snc" and "s/n" (a street without numbers). In
+    // Brazil with the neighborhood: "1578 - Bela Vista"
+    private val HOUSE_NUMBER = Regex(
+        "\\d{1,4}(\\s?[a-z]{1,3})?(\\s?[/-]\\s?\\w{1,4})?|snc|s/n|(\\d{1,5}[a-z]?|s/n)\\s-\\s\\p{L}.*",
+        RegexOption.IGNORE_CASE
+    )
     // With its number, before or after: "Bismarckstraße 91", "5 Av. Anatole France". Not a postcode: "8001 Zürich"
     private val NUMBERED_STREET = Regex("\\d{1,3}[a-z]?\\s\\p{L}.*|.*\\p{L}\\.?\\s\\d{1,3}[a-z]?(/\\w+)?", RegexOption.IGNORE_CASE)
-    // Without a number, in Italy: "Piazza del Duomo", "Lungarno Corsini", "SP2"
+    // Without a number, it's told by the word for "street", in the most common languages. At the start:
+    // "Piazza del Duomo", "Rue de Rivoli", "SP2"
+    private const val STREET_START =
+        // Italian
+        "via|viale|v\\.le|piazza|piazzale|piazzetta|p\\.?za|p\\.zza|p\\.le|corso|c\\.so|largo|vicolo|vico|strada|salita|traversa|" +
+            "circonvallazione|contrada|c\\.da|località|loc\\.|frazione|fraz\\.|lung\\p{L}+|s[ps]\\s?\\d+|" +
+            // French
+            "rue|avenue|av\\.?|ave\\.?|boulevard|bd\\.?|blvd\\.?|place|pl\\.|quai|chemin|chem\\.|route|rte|allées?|all\\.|impasse|imp\\.|cours|" +
+            // Spanish and Catalan
+            "calle|avenida|avda\\.?|plaza|paseo|camino|carretera|ctra\\.?|ronda|travesía|glorieta|gran v[ií]a|" +
+            "carrer|avinguda|plaça|passeig|(la )?rambla|" +
+            // Portuguese
+            "rua|r\\.|praça|travessa|estrada|rodovia|rod\\.|alameda|al\\.|" +
+            // German
+            "straße|strasse"
+    // At the end. German and Dutch: "Friedrichstraße", "Potsdamer Platz", "Leidseplein". Not "Parkplatz" (a car park)
+    private const val STREET_SUFFIX = "allee|chaussee|damm|gasse|(?<!camping|park|rast|spiel|sport)platz|weg|gracht|laan|plein|straat"
+    // English: "Abbey Road", "Pennsylvania Avenue NW"
+    private const val STREET_END =
+        "street|st\\.?|road|rd\\.?|avenue|ave\\.?|boulevard|blvd\\.?|lane|ln\\.?|drive|dr\\.?|square|sq\\.?|parkway|pkwy|highway|hwy"
     private val STREET = Regex(
-        "(via|viale|v\\.le|piazza|piazzale|piazzetta|p\\.?za|p\\.zza|p\\.le|corso|c\\.so|largo|vicolo|vico|strada|salita|traversa|" +
-            "circonvallazione|contrada|c\\.da|località|loc\\.|frazione|fraz\\.|lung\\p{L}+|s[ps]\\s?\\d+)(\\s.*)?",
+        "($STREET_START)(\\s.*)?|c/.*|.*(straße|strasse|str\\.)|(\\S+\\s)?\\S*($STREET_SUFFIX)|.*\\s($STREET_END)(\\s[nsew]{1,2})?",
         RegexOption.IGNORE_CASE
     )
     // After a town, with its province: "20864 MB"
@@ -381,13 +403,17 @@ object MapsUtils {
         val parts = nameAndAddress.split(',').map { it.trim() }
         if (parts.size < 2) return nameAndAddress
         val (first, second) = parts
+        fun startsWithNumber(part: String) = part.firstOrNull()?.isDigit() == true
+        // "Via Dante, 215" (in two parts), "Bismarckstraße 91", "1600 Pennsylvania Avenue"
+        val isStreetSecond = (parts.size > 2 && HOUSE_NUMBER.matches(parts[2])) || NUMBERED_STREET.matches(second) ||
+            (startsWithNumber(second) && STREET.matches(second))
         val startsWithName = when {
             // "Via Dante, 215, 20863 Concorezzo MB"
             HOUSE_NUMBER.matches(second) -> false
-            // The street comes second: "Bar Dante, Via Dante, 215", "Café Heinemann, Bismarckstraße 91"
-            NUMBERED_STREET.matches(second) || (parts.size > 2 && HOUSE_NUMBER.matches(parts[2])) -> true
+            // "Bar Dante, Via Dante, 215", "Café Heinemann, Bismarckstraße 91"
+            isStreetSecond -> true
             // "Columbiadamm 160, 12049 Berlin", "Piazza del Duomo, 20122 Milano MI", "Agrate Brianza, 20864 MB"
-            else -> !NUMBERED_STREET.matches(first) && !STREET.matches(first) && first.firstOrNull()?.isDigit() != true && !ONLY_POSTCODE.matches(second)
+            else -> !startsWithNumber(first) && !NUMBERED_STREET.matches(first) && !STREET.matches(first) && !ONLY_POSTCODE.matches(second)
         }
         return if (startsWithName) nameAndAddress.substringAfter(',').trim() else nameAndAddress
     }

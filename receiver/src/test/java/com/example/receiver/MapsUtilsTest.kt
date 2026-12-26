@@ -323,6 +323,60 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testForeignAddressWithAnotherTitle() {
+        val withName = listOf(
+            "Sagrada Família, C/ de Mallorca, 401, L'Eixample, 08013 Barcelona, Spagna",
+            "The Shard, 32 London Bridge St, London SE1 9SG, Regno Unito",
+            "Musée du Louvre, 75001 Paris, Francia",
+            "Galerie Vivienne, Rue Vivienne, 75002 Paris, Francia",
+            "Rijksmuseum, Museumstraat 1, 1071 XX Amsterdam, Paesi Bassi",
+            "Tokyo Tower, 4 Chome-2-8 Shibakoen, Minato City, Tokyo 105-0011, Giappone",
+            "MASP, Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200, Brasile",
+            "Parque Ibirapuera, Av. Pedro Álvares Cabral, s/n - Vila Mariana, São Paulo - SP, 04094-050, Brasile",
+            "Empire State Building, 20 W 34th St., New York, NY 10001, Stati Uniti",
+            "Googleplex, 1600 Amphitheatre Pkwy, Mountain View, CA 94043, Stati Uniti",
+            "Plaza Hotel, 768 5th Ave, New York, NY 10019, Stati Uniti",
+            "Volkspark Hasenheide, 12049 Berlin, Germania",
+            "Parkplatz, 10117 Berlin, Germania",
+        )
+        for (text in withName) assertEquals(text.substringAfter(", "), MapsUtils.addressBesideTitle(text, "Casa"))
+        val onlyAddresses = listOf(
+            // French
+            "Rue de Rivoli, 75001 Paris, Francia",
+            "Av. des Champs-Élysées, 75008 Paris, Francia",
+            "Bd Saint-Germain, 75006 Paris, Francia",
+            "Pl. de la Concorde, 75008 Paris, Francia",
+            // Spanish and Catalan
+            "C/ de Mallorca, 401, 08013 Barcelona, Spagna",
+            "Calle de Alcalá, 28014 Madrid, Spagna",
+            "Gran Vía, Madrid, Spagna",
+            "La Rambla, Barcelona, Spagna",
+            "Passeig de Gràcia, Barcelona, Spagna",
+            // Portuguese
+            "Rua Augusta, Lisboa, Portogallo",
+            "R. Augusta, São Paulo - SP, Brasile",
+            "Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200, Brasile",
+            "Rod. Raposo Tavares, 12995 - Jardim Arpoador, São Paulo - SP, Brasile",
+            // German and Dutch
+            "Friedrichstraße, 10117 Berlin, Germania",
+            "Straße des 17. Juni, 10557 Berlin, Germania",
+            "Karl-Marx-Allee, 10178 Berlin, Germania",
+            "Potsdamer Platz, 10785 Berlin, Germania",
+            "Museumstraat 1, 1071 XX Amsterdam, Paesi Bassi",
+            "Leidseplein, Amsterdam, Paesi Bassi",
+            // English
+            "10 Downing St, London SW1A 2AA, Regno Unito",
+            "Abbey Road, London, Regno Unito",
+            "Wall St, New York, NY, Stati Uniti",
+            "Pennsylvania Avenue NW, Washington, DC, Stati Uniti",
+        )
+        for (text in onlyAddresses) assertEquals(text, MapsUtils.addressBesideTitle(text, "Casa"))
+        // The street's name is what fills in for a link without a place's
+        assertEquals("Rue de Rivoli", MapsUtils.nameWithoutAddress("Rue de Rivoli, 75001 Paris, Francia"))
+        assertEquals("Av. Paulista, 1578 - Bela Vista", MapsUtils.nameWithoutAddress("Av. Paulista, 1578 - Bela Vista, São Paulo - SP, Brasile"))
+    }
+
+    @Test
     fun testExtractAddressOfARoute() {
         assertEquals(
             "Piazza del Duomo, Milano",
