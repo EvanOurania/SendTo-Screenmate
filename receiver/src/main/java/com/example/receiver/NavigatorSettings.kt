@@ -13,6 +13,8 @@ import org.json.JSONObject
 data class NavigatorSettings(
     /** Seconds before the default app opens by itself; with 0 it opens without the chooser. */
     val delaySeconds: Int = ReceiverRepository.DEFAULT_AUTO_OPEN_DELAY,
+    /** See [AutoOpenSettings.isChooserCompact]. */
+    val isChooserCompact: Boolean = ReceiverRepository.DEFAULT_COMPACT_CHOOSER,
     val mapsApps: Set<String> = ReceiverRepository.DEFAULT_CHOOSER_APPS,
     val mapsDefaultApp: String = ReceiverRepository.DEFAULT_AUTO_OPEN_APP,
     val geoApps: Set<String> = ReceiverRepository.DEFAULT_CHOOSER_APPS,
@@ -22,9 +24,9 @@ data class NavigatorSettings(
 ) {
     /** The chooser's settings for [url]. */
     fun forUrl(url: String): AutoOpenSettings = if (MapsUtils.isGoogleMapsLink(url)) {
-        AutoOpenSettings(mapsDefaultApp, delaySeconds, mapsApps, wazeRouteFirstStop)
+        AutoOpenSettings(mapsDefaultApp, delaySeconds, mapsApps, wazeRouteFirstStop, isChooserCompact)
     } else {
-        AutoOpenSettings(geoDefaultApp, delaySeconds, geoApps, wazeRouteFirstStop)
+        AutoOpenSettings(geoDefaultApp, delaySeconds, geoApps, wazeRouteFirstStop, isChooserCompact)
     }
 
     /** An app the user added was removed: no longer in the chooser, nor the default. */
@@ -37,6 +39,7 @@ data class NavigatorSettings(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("delaySeconds", delaySeconds)
+        put("compactChooser", isChooserCompact)
         put("mapsApps", JSONArray(mapsApps.toList()))
         put("mapsDefaultApp", mapsDefaultApp)
         put("geoApps", JSONArray(geoApps.toList()))
@@ -53,6 +56,7 @@ data class NavigatorSettings(
                 json.optJSONArray(key)?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() } ?: default
             return NavigatorSettings(
                 delaySeconds = json.optInt("delaySeconds", defaults.delaySeconds),
+                isChooserCompact = json.optBoolean("compactChooser", defaults.isChooserCompact),
                 mapsApps = apps("mapsApps", defaults.mapsApps),
                 mapsDefaultApp = json.optString("mapsDefaultApp", defaults.mapsDefaultApp),
                 geoApps = apps("geoApps", defaults.geoApps),

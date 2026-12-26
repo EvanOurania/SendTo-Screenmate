@@ -243,16 +243,18 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
         <item quantity="many">Ritardo: %1$d secondi (0 = istantaneo)</item>
         <item quantity="other">Ritardo: %1$d secondi (0 = istantaneo)</item>
     </plurals>
-    <plurals name="auto_opening_msg">
-        <item quantity="one">Apertura automatica tra %1$d secondo…</item>
-        <item quantity="many">Apertura automatica tra %1$d secondi…</item>
-        <item quantity="other">Apertura automatica tra %1$d secondi…</item>
+    <string name="compact_chooser">Scelta del navigatore compatta</string>
+    <string name="compact_chooser_note">Durante il conto alla rovescia, una piccola finestra in basso mostra solo la destinazione e i secondi che mancano. Se la tocchi, il conto alla rovescia si ferma e compaiono tutte le app.</string>
+    <string name="compact_chooser_expand">Mostra tutte le app</string>
+    <plurals name="seconds">
+        <item quantity="one">%1$d secondo</item>
+        <item quantity="many">%1$d secondi</item>
+        <item quantity="other">%1$d secondi</item>
     </plurals>
-    <plurals name="auto_copying_msg">
-        <item quantity="one">Copia automatica tra %1$d secondo…</item>
-        <item quantity="many">Copia automatica tra %1$d secondi…</item>
-        <item quantity="other">Copia automatica tra %1$d secondi…</item>
-    </plurals>
+    <string name="auto_opening_msg">Apertura automatica tra %1$s…</string>
+    <string name="auto_opening_with_msg">Apertura automatica con %1$s tra %2$s…</string>
+    <string name="opening_with_msg">Apertura con %1$s…</string>
+    <string name="auto_copying_msg">Copia automatica tra %1$s…</string>
     <string name="pin_warning_msg">Attenzione: questo segnaposto generico potrebbe non aprirsi correttamente su Waze.</string>
     <string name="app_none">Chiedi ogni volta (Nessuno)</string>
 

@@ -66,6 +66,12 @@ fun NavigatorSettingsEditor(
 
     Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DelaySlider(settings.delaySeconds, onChange = { onChange(settings.copy(delaySeconds = it)) })
+        SwitchRow(
+            label = stringResource(R.string.compact_chooser),
+            note = stringResource(R.string.compact_chooser_note),
+            checked = settings.isChooserCompact,
+            onCheckedChange = { onChange(settings.copy(isChooserCompact = it)) }
+        )
         Divider()
 
         Text(stringResource(R.string.auto_open_maps_label), style = MaterialTheme.typography.titleSmall)
@@ -99,20 +105,12 @@ fun NavigatorSettingsEditor(
         // Waze only: its link is built here, while Google Maps and the other apps get
         // the link as it is, with routes whole
         Text(stringResource(R.string.app_waze), style = MaterialTheme.typography.titleSmall)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                Text(stringResource(R.string.waze_start_navigation), style = MaterialTheme.typography.bodyLarge)
-                Text(stringResource(R.string.waze_start_navigation_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(
-                checked = settings.wazeStartNavigation,
-                onCheckedChange = { onChange(settings.copy(wazeStartNavigation = it)) }
-            )
-        }
+        SwitchRow(
+            label = stringResource(R.string.waze_start_navigation),
+            note = stringResource(R.string.waze_start_navigation_note),
+            checked = settings.wazeStartNavigation,
+            onCheckedChange = { onChange(settings.copy(wazeStartNavigation = it)) }
+        )
         // Routes come only as Google Maps links
         Text(stringResource(R.string.waze_route_label), style = MaterialTheme.typography.bodyLarge)
         Column {
@@ -124,6 +122,21 @@ fun NavigatorSettingsEditor(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, note: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

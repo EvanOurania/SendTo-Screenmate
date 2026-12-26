@@ -26,9 +26,17 @@ data class AutoOpenSettings(
     val chooserApps: Set<String>,
     /** For a route with several stops, Waze goes to the first one instead of the destination. */
     val wazeRouteFirstStop: Boolean,
+    /** During the countdown, the chooser is a small card at the bottom of the screen. */
+    val isChooserCompact: Boolean,
 ) {
     /** The app set to open by itself does so at once, without the chooser. */
     val opensAtOnce: Boolean get() = delaySeconds == 0 && preferredApp != ReceiverRepository.APP_NONE
+
+    /** The app set to open by itself does so some seconds after the chooser shows up. */
+    val hasCountdown: Boolean get() = delaySeconds > 0 && preferredApp != ReceiverRepository.APP_NONE
+
+    /** Without a countdown there's an app to choose: the chooser shows them all at once. */
+    val startsCompact: Boolean get() = isChooserCompact && hasCountdown
 }
 
 /** An installed app, besides Google Maps and Waze, that can open locations. */

@@ -41,6 +41,8 @@ class ReceiverRepository(val context: Context) {
         // Waze starts navigating right away, instead of showing the place until "Go" is tapped
         val WAZE_START_NAVIGATION_KEY = booleanPreferencesKey("waze_start_navigation")
         val AUTO_OPEN_DELAY_KEY = intPreferencesKey("auto_open_delay")
+        // During the countdown the chooser is a small card at the bottom of the screen
+        val COMPACT_CHOOSER_KEY = booleanPreferencesKey("compact_chooser")
         
         val SHOW_RESTART_BUTTON_KEY = booleanPreferencesKey("show_restart_button")
         val SHOW_STOP_BUTTON_KEY = booleanPreferencesKey("show_stop_button")
@@ -67,6 +69,7 @@ class ReceiverRepository(val context: Context) {
         const val DEFAULT_WAZE_ROUTE_FIRST_STOP = false
         const val DEFAULT_WAZE_START_NAVIGATION = true
         const val DEFAULT_AUTO_OPEN_DELAY = 5 // seconds
+        const val DEFAULT_COMPACT_CHOOSER = true
         const val DEFAULT_COPY_TO_CLIPBOARD = true
         const val DEFAULT_ONLY_ENCRYPTED = false
         const val DEFAULT_SHOW_RESTART_BUTTON = true
@@ -172,6 +175,7 @@ class ReceiverRepository(val context: Context) {
         .map { preferences ->
             NavigatorSettings(
                 delaySeconds = preferences[AUTO_OPEN_DELAY_KEY] ?: DEFAULT_AUTO_OPEN_DELAY,
+                isChooserCompact = preferences[COMPACT_CHOOSER_KEY] ?: DEFAULT_COMPACT_CHOOSER,
                 mapsApps = preferences[CHOOSER_MAPS_APPS_KEY] ?: DEFAULT_CHOOSER_APPS,
                 mapsDefaultApp = defaultApp(preferences[AUTO_OPEN_MAPS_APP_KEY]),
                 geoApps = preferences[CHOOSER_GEO_APPS_KEY] ?: DEFAULT_CHOOSER_APPS,
@@ -184,6 +188,7 @@ class ReceiverRepository(val context: Context) {
     suspend fun saveNavigatorSettings(settings: NavigatorSettings) {
         context.dataStore.edit { preferences ->
             preferences[AUTO_OPEN_DELAY_KEY] = settings.delaySeconds
+            preferences[COMPACT_CHOOSER_KEY] = settings.isChooserCompact
             preferences[CHOOSER_MAPS_APPS_KEY] = settings.mapsApps
             preferences[AUTO_OPEN_MAPS_APP_KEY] = settings.mapsDefaultApp
             preferences[CHOOSER_GEO_APPS_KEY] = settings.geoApps

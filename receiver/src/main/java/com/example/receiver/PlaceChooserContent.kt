@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -49,7 +51,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,7 +75,7 @@ private val CARD_PADDING = 24.dp
  * A shortcut's place chooser (see [PlacePage]): a card like the navigation app chooser, with a page at
  * a time and a swipe to the next one. Side by side, as many as fit, on wide screens. Shown by
  * [PlaceChooser]. [icons]: the places' own (see [PlaceSources.icons]). [fadesIn]: false if its window
- * does already. [picked]: what the card becomes once a place is tapped; without it, it stays as it is.
+ * does already. [picked]: the card once a place is tapped, which [onPick] then moves; without it, it stays as it is.
  */
 @Composable
 fun PlaceChooserContent(
@@ -87,16 +88,13 @@ fun PlaceChooserContent(
     picked: PickedCard? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    // Where the card is, for the option tapped
-    val card = remember { PlaceOptionPosition() }
     val pick = { place: Destination, option: PlaceOptionPosition ->
         when {
             picked == null -> onPick(place)
             // Only the first one
             picked.option == null -> {
                 picked.option = option
-                scope.launch { picked.moveToBottom(card.coordinates, density) }
+                scope.launch { picked.showPicked() }
                 onPick(place)
             }
         }
@@ -128,23 +126,27 @@ fun PlaceChooserContent(
         val hasTitles = pages.any { it.title.isNotBlank() }
         val titlesAsTabs = hasIndicator && hasTitles
 
-        // A Surface takes the touches on it, so tapping the card doesn't close the chooser
         val cardShape = RoundedCornerShape(CHOOSER_CARD_CORNER)
         val cardColor = MaterialTheme.colorScheme.background
         val availableHeight = constraints.maxHeight
         Surface(
             shape = cardShape,
             color = cardColor,
-            modifier = Modifier.widthIn(max = cardMaxWidth).onPlaced { card.coordinates = it }.graphicsLayer {
-                alpha = cardAlpha.value
-                shadowElevation = 12.dp.toPx()
-                shape = cardShape
-                picked?.run { place(availableHeight) }
-            },
+            modifier = Modifier
+                .widthIn(max = cardMaxWidth)
+                .onPlaced { picked?.card = it }
+                .then(picked?.run { Modifier.drawOption(availableHeight) } ?: Modifier)
+                .graphicsLayer {
+                    alpha = cardAlpha.value
+                    shadowElevation = CARD_SHADOW.toPx()
+                    shape = cardShape
+                    picked?.run { placeCard() }
+                }
+                .keepTaps(),
         ) {
             Column(
                 modifier = Modifier
-                    .then(picked?.run { Modifier.coverRest(cardColor) } ?: Modifier)
+                    .then(picked?.run { Modifier.coverRest(cardColor, optionColor = MaterialTheme.colorScheme.primaryContainer) } ?: Modifier)
                     .padding(vertical = CARD_PADDING)
                     .fillMaxWidth()
             ) {
@@ -324,32 +326,41 @@ private fun PlaceOption(
     picked: PickedCard?,
     onPick: (Destination, PlaceOptionPosition) -> Unit,
 ) {
-    val position = remember { PlaceOptionPosition() }
+    val nameStyle = MaterialTheme.typography.titleMedium
+    val nameFontSize = with(LocalDensity.current) { nameStyle.fontSize.toPx() }
+    val position = remember(nameFontSize) { PlaceOptionPosition(nameFontSize) }
     val highlight = if (picked?.option === position) picked.highlightProgress else 0f
     val colors = MaterialTheme.colorScheme
-    Button(
-        onClick = { onPick(place, position) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .bringIntoViewRequester(position.bringIntoView)
-            .heightIn(min = 64.dp)
-            .padding(vertical = 4.dp)
-            .onPlaced { position.coordinates = it },
-        colors = ButtonDefaults.buttonColors(
-            containerColor = lerp(colors.surfaceVariant.copy(alpha = 0.5f), colors.primaryContainer, highlight),
-            contentColor = lerp(colors.onSurface, colors.onPrimaryContainer, highlight),
-        ),
-        shape = RoundedCornerShape(PLACE_OPTION_CORNER)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PlaceIcon(icon, fallback = sourceIcon(section.source), fallbackColor = section.iconColor, fallbackSize = 28.dp)
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(
-                text = place.title.ifBlank { stringResource(untitledLabel(place.url)) },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+    // Once picked, the color says it: the ripple, still fading out, would be seen on a card of the same color
+    CompositionLocalProvider(LocalRippleConfiguration provides LocalRippleConfiguration.current.takeIf { picked?.option !== position }) {
+        Button(
+            onClick = { onPick(place, position) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(position.bringIntoView)
+                .heightIn(min = 64.dp)
+                .padding(vertical = 4.dp)
+                .onPlaced { position.coordinates = it }
+                .then(picked?.run { Modifier.leaveCard(position) } ?: Modifier),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = lerp(colors.surfaceVariant.copy(alpha = 0.5f), colors.primaryContainer, highlight),
+                contentColor = lerp(colors.onSurface, colors.onPrimaryContainer, highlight),
+            ),
+            shape = RoundedCornerShape(PLACE_OPTION_CORNER)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.graphicsLayer { if (picked?.option === position) alpha = picked.iconOpacity }) {
+                    PlaceIcon(icon, fallback = sourceIcon(section.source), fallbackColor = section.iconColor, fallbackSize = 28.dp)
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Text(
+                    text = place.title.ifBlank { stringResource(untitledLabel(place.url)) },
+                    style = nameStyle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.onPlaced { position.name = it }
+                )
+            }
         }
     }
 }
