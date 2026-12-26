@@ -236,7 +236,7 @@ private fun LimitRow(section: PlaceSection, onLimitChange: (Int) -> Unit) {
 }
 
 @Composable
-fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, note: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -247,7 +247,10 @@ fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> U
     ) {
         Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
         // As far from the card's edge as the checkbox
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp))
+        Column(modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -3,6 +3,7 @@ package com.example.receiver
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,8 @@ class ShortcutsTest {
         val shortcut = HomeShortcut.listFromJson(json).single()
         assertNull(shortcut.destination)
         assertNull("Opens with the app's settings", shortcut.navigator)
+        assertFalse("Saved before the option was there", shortcut.compactPlaces)
+        assertFalse("Saved before the option was there", shortcut.noScrolling)
     }
 
     @Test

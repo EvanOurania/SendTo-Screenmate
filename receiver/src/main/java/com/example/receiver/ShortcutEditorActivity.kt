@@ -291,6 +291,18 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
                                         checked = shortcut.hideEmptyPages,
                                         onCheckedChange = { draft = shortcut.copy(hideEmptyPages = it) }
                                     )
+                                    CheckboxRow(
+                                        label = stringResource(R.string.compact_places),
+                                        note = stringResource(R.string.compact_places_note),
+                                        checked = shortcut.compactPlaces,
+                                        onCheckedChange = { draft = shortcut.copy(compactPlaces = it) }
+                                    )
+                                    CheckboxRow(
+                                        label = stringResource(R.string.no_scrolling),
+                                        note = stringResource(R.string.no_scrolling_note),
+                                        checked = shortcut.noScrolling,
+                                        onCheckedChange = { draft = shortcut.copy(noScrolling = it) }
+                                    )
                                 }
                             }
                         }
@@ -505,6 +517,8 @@ private fun PlaceChooserPreview(shortcut: HomeShortcut, onClose: () -> Unit) {
             title = shortcut.label(context),
             pages = pages,
             icons = loaded.icons,
+            compact = shortcut.compactPlaces,
+            scrolls = !shortcut.noScrolling,
             onPick = { Toast.makeText(context, R.string.preview_pick_note, Toast.LENGTH_SHORT).show() },
             onClose = onClose
         )

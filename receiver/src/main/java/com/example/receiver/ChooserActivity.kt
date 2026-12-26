@@ -113,6 +113,8 @@ class ChooserActivity : ComponentActivity() {
                     title = shortcut.label(this),
                     pages = pages,
                     icons = sources.icons,
+                    compact = shortcut.compactPlaces,
+                    scrolls = !shortcut.noScrolling,
                     navigatorSettings = { navigator },
                     onClose = ::closeInstant
                 )

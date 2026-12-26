@@ -38,6 +38,8 @@ fun PlaceChooser(
     title: String,
     pages: List<ShownPage>,
     icons: Map<String, ShortcutIcon>,
+    compact: Boolean,
+    scrolls: Boolean,
     navigatorSettings: suspend () -> NavigatorSettings,
     onClose: () -> Unit,
     onOpening: () -> Unit = {},
@@ -97,6 +99,8 @@ fun PlaceChooser(
                 title = title,
                 pages = pages,
                 icons = icons,
+                compact = compact,
+                scrolls = scrolls,
                 picked = picked,
                 onPick = { place ->
                     scope.launch {

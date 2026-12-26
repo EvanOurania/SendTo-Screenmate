@@ -154,8 +154,39 @@ data class PlaceSources(
 /** [source] and [iconColor]: for the icons of the places without one of their own. */
 data class ShownSection(val title: String, val places: List<Destination>, val source: SectionSource, val iconColor: IconColor?)
 
-data class ShownPage(val title: String, val sections: List<ShownSection>) {
+data class ShownPage(
+    val title: String,
+    val sections: List<ShownSection>,
+    /** Which one it is, from 1, of those that a page was split into (see [split]). */
+    val part: Int = 1,
+) {
     val isEmpty: Boolean get() = sections.all { it.places.isEmpty() }
+
+    /**
+     * The pages that it takes to show all of its places, when each one must pass [fits]: as many places as
+     * possible in each, and at least one even if it doesn't fit. A section that goes on in the next page has its
+     * title there too.
+     */
+    fun split(fits: (ShownPage) -> Boolean): List<ShownPage> {
+        val parts = mutableListOf(copy(sections = emptyList()))
+        for (section in sections) {
+            // Those of this section in the last part
+            var places = emptyList<Destination>()
+            for (place in section.places) {
+                val last = parts.last()
+                val sectionsBefore = if (places.isEmpty()) last.sections else last.sections.dropLast(1)
+                val longer = last.copy(sections = sectionsBefore + section.copy(places = places + place))
+                if (last.isEmpty || fits(longer)) {
+                    places = places + place
+                    parts[parts.lastIndex] = longer
+                } else {
+                    places = listOf(place)
+                    parts += copy(sections = listOf(section.copy(places = places)), part = parts.size + 1)
+                }
+            }
+        }
+        return parts
+    }
 }
 
 /**

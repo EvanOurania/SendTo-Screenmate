@@ -114,6 +114,8 @@ object ChooserOverlay {
                     title = shortcut.label(appContext),
                     pages = pages,
                     icons = sources.icons,
+                    compact = shortcut.compactPlaces,
+                    scrolls = !shortcut.noScrolling,
                     navigatorSettings = { shortcut.navigatorSettings(ReceiverRepository(appContext).navigatorSettings.first()) },
                     onClose = window::close,
                     onOpening = window::releaseKeys,
@@ -182,7 +184,16 @@ object ChooserOverlay {
         window.start()
         try {
             window.prepare {
-                PlaceChooser(shortcut.label(appContext), pages, sources.icons, navigatorSettings = { NavigatorSettings() }, onClose = {}, fadesIn = false)
+                PlaceChooser(
+                    title = shortcut.label(appContext),
+                    pages = pages,
+                    icons = sources.icons,
+                    compact = shortcut.compactPlaces,
+                    scrolls = !shortcut.noScrolling,
+                    navigatorSettings = { NavigatorSettings() },
+                    onClose = {},
+                    fadesIn = false
+                )
             }
             delay(WARM_UP_MS)
         } finally {

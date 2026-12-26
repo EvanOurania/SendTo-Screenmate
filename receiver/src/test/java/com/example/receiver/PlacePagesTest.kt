@@ -1,6 +1,7 @@
 package com.example.receiver
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlacePagesTest {
@@ -108,6 +109,68 @@ class PlacePagesTest {
         )
     }
 
+    /** A section with as many places as the [names]. */
+    private fun section(title: String, vararg names: String) =
+        ShownSection(title, names.map { Destination(it, "geo:0,0?q=$it") }, SectionSource.CHOSEN, iconColor = null)
+
+    /** The pages of a [page] when each has room for [lines]: a place, a section's title and the line between two sections take one each. */
+    private fun split(page: ShownPage, lines: Int): List<ShownPage> = page.split { part ->
+        part.sections.sumOf { it.places.size + if (it.title.isBlank()) 0 else 1 } + part.sections.size - 1 <= lines
+    }
+
+    @Test
+    fun thePlacesThatDontFitGoOnOtherPages() {
+        val page = ShownPage("Vicini", listOf(section("", "a", "b", "c", "d", "e")))
+        assertEquals(
+            listOf(
+                ShownPage("Vicini", listOf(section("", "a", "b")), part = 1),
+                ShownPage("Vicini", listOf(section("", "c", "d")), part = 2),
+                ShownPage("Vicini", listOf(section("", "e")), part = 3),
+            ),
+            split(page, lines = 2)
+        )
+        assertEquals("All of them fit", listOf(page), split(page, lines = 5))
+    }
+
+    @Test
+    fun aSectionGoesOnInTheNextPageWithItsTitle() {
+        val page = ShownPage("", listOf(section("Preferiti", "a", "b", "c"), section("", "d"), section("", "e")))
+        assertEquals(
+            listOf(
+                ShownPage("", listOf(section("Preferiti", "a", "b")), part = 1),
+                ShownPage("", listOf(section("Preferiti", "c")), part = 2),
+                ShownPage("", listOf(section("", "d"), section("", "e")), part = 3),
+            ),
+            split(page, lines = 3)
+        )
+    }
+
+    @Test
+    fun aSectionsTitleIsNeverLeftWithoutPlaces() {
+        val page = ShownPage("", listOf(section("", "a", "b"), section("Cronologia", "c")))
+        assertEquals(
+            "There's room for the line and the title, but not for the place",
+            listOf(listOf(section("", "a", "b")), listOf(section("Cronologia", "c"))),
+            split(page, lines = 4).map { it.sections }
+        )
+    }
+
+    @Test
+    fun aPlaceIsShownEvenIfItDoesntFit() {
+        val page = ShownPage("", listOf(section("Preferiti", "a", "b")))
+        assertEquals(
+            listOf(listOf(section("Preferiti", "a")), listOf(section("Preferiti", "b"))),
+            split(page, lines = 0).map { it.sections }
+        )
+    }
+
+    @Test
+    fun aPageWithoutPlacesStaysOne() {
+        val shown = split(ShownPage("Vuota", listOf(section("Preferiti"))), lines = 0).single()
+        assertEquals("Vuota", shown.title)
+        assertTrue(shown.isEmpty)
+    }
+
     @Test
     fun aSectionMovedToTheEndOfAnotherPage() {
         val a = PlaceSection("a", source = SectionSource.FAVORITES)
@@ -139,6 +202,8 @@ class PlacePagesTest {
             kind = ShortcutKind.CHOOSER,
             noDuplicates = true,
             hideEmptyPages = true,
+            compactPlaces = true,
+            noScrolling = true,
             pages = listOf(
                 PlacePage(
                     title = "Vicini",

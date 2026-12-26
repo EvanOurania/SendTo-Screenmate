@@ -135,6 +135,10 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="shortcut_chooses_from">Choose among: %1$s</string>
     <string name="no_duplicates_overall">No duplicates in the whole shortcut</string>
     <string name="hide_empty_pages">Hide the empty pages</string>
+    <string name="compact_places">Compact view</string>
+    <string name="compact_places_note">Less space between the places, as in the favorites and the history</string>
+    <string name="no_scrolling">No vertical scrolling</string>
+    <string name="no_scrolling_note">The places that don\'t fit go on another page, added automatically</string>
     <string name="no_duplicates">No duplicates</string>
     <string name="page_number">Page %1$d</string>
     <string name="page_title_hint">Page title (optional)</string>

@@ -132,6 +132,10 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="shortcut_chooses_from">Scegli tra: %1$s</string>
     <string name="no_duplicates_overall">Senza doppioni in tutto lo shortcut</string>
     <string name="hide_empty_pages">Nascondi le pagine vuote</string>
+    <string name="compact_places">Vista compatta</string>
+    <string name="compact_places_note">Meno spazio tra i luoghi, come nei preferiti e nella cronologia</string>
+    <string name="no_scrolling">Senza scorrimento verticale</string>
+    <string name="no_scrolling_note">I luoghi che non ci stanno vanno in un\'altra pagina, creata automaticamente</string>
     <string name="no_duplicates">Senza doppioni</string>
     <string name="page_number">Pagina %1$d</string>
     <string name="page_title_hint">Titolo della pagina (facoltativo)</string>

@@ -55,6 +55,10 @@ data class HomeShortcut(
     val noDuplicates: Boolean = false,
     /** In the place chooser, no pages without places. */
     val hideEmptyPages: Boolean = false,
+    /** In the place chooser, less space between the places. */
+    val compactPlaces: Boolean = false,
+    /** In the place chooser, no vertical scrolling: the places that don't fit go on another page (see [ShownPage.split]). */
+    val noScrolling: Boolean = false,
     /** Its own navigation apps, delay and Waze options; null: those of the settings. */
     val navigator: NavigatorSettings? = null,
     /** Its own icon; null: the app's icon for the shortcuts. */
@@ -106,6 +110,8 @@ data class HomeShortcut(
         if (pages.isNotEmpty()) put("pages", JSONArray(pages.map { it.toJson() }))
         put("noDuplicates", noDuplicates)
         put("hideEmptyPages", hideEmptyPages)
+        put("compactPlaces", compactPlaces)
+        put("noScrolling", noScrolling)
         navigator?.let { put("navigator", it.toJson()) }
         icon?.let { put("icon", it.toJson()) }
         put("createdAt", createdAt)
@@ -122,6 +128,8 @@ data class HomeShortcut(
             pages = PlacePage.listFromJson(json.optJSONArray("pages")),
             noDuplicates = json.optBoolean("noDuplicates"),
             hideEmptyPages = json.optBoolean("hideEmptyPages"),
+            compactPlaces = json.optBoolean("compactPlaces"),
+            noScrolling = json.optBoolean("noScrolling"),
             navigator = NavigatorSettings.fromJson(json.optJSONObject("navigator"))?.let { navigator ->
                 // Saved when the shortcuts had a delay of their own, also with the settings' apps
                 if (json.has("delaySeconds")) navigator.copy(delaySeconds = json.optInt("delaySeconds")) else navigator
