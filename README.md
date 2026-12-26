@@ -18,23 +18,7 @@ Download the APKs from the **[Releases page](https://github.com/EvanOurania/Send
 ### Updating from inside the apps
 When opened, at most once a day, each app checks whether there's a new version and offers to install it. **Check for updates** in its settings checks right away. The first time, Android asks to allow the app to install apps. Versions up to v1.5.0 don't have this: update them by hand, from the Releases page.
 
-On some screens the apps open faster after an update made this way than after installing the APK by hand or with Obtainium: only the in-app updater installs the baseline profile too (see **In-app updater** below).
-
-### Alternative: Obtainium
-[Obtainium](https://github.com/ImranR98/Obtainium) can install the apps from this repository's releases and update them too. Each release contains both APKs, so each app is added with a filter that picks its APK:
-
-1. Install Obtainium on the device.
-2. Tap **Add app** and enter `https://github.com/EvanOurania/SendTo-Screenmate` as the *App source URL*.
-3. Under *Additional options for GitHub*, type the app's filter in **Filter links by regex**:
-
-   | App | Filter |
-   |---|---|
-   | SendTo ScreenMate (Sender), on the phone | `SendTo` |
-   | ScreenMate Receiver, on the screen | `Receiver` |
-
-4. Tap **+** next to the URL, then **Install** on the app's page.
-
-For both apps on the same device, add the URL twice, once with each filter. Apps already installed from the Releases page can be added the same way: the updates install over them and keep their settings and pairing.
+On some screens the apps open faster after an update made this way than after installing the APK by hand: only the in-app updater installs the baseline profile too (see **In-app updater** below).
 
 > [!IMPORTANT]
 > **AI-Generated Project:** This entire project, including the logic for background persistence, QR configuration, and UI, was designed and developed by AI.
@@ -152,7 +136,7 @@ To send to more screens from the same phone, set up the Receiver on each of them
 - **Tests and lint:** `./gradlew testDebugUnitTest lintDebug`
 
 ### 🚢 Releasing
-GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release, named `SendTo-ScreenMate-<tag>.apk` and `ScreenMate-Receiver-<tag>.apk`. Next to each APK there are its baseline profiles, `…-<tag>-api<level>.dm`, each for the Android versions from that API level up to the next profile's. Obtainium and the in-app updater tell the two apps apart by these names (the `SendTo` and `Receiver` filters above, and `update_asset_prefix`): renaming them breaks the updates, also for the versions already installed.
+GitHub Actions (`.github/workflows/build.yml`) runs the unit tests and lint on every push to `main` and every pull request. Pushing a `v*` tag also builds both APKs, signs them and publishes them as a GitHub release, named `SendTo-ScreenMate-<tag>.apk` and `ScreenMate-Receiver-<tag>.apk`. Next to each APK there are its baseline profiles, `…-<tag>-api<level>.dm`, each for the Android versions from that API level up to the next profile's. The in-app updater tells the two apps apart by these names (`update_asset_prefix`), and so do the filters of those who update with Obtainium (`SendTo` and `Receiver`): renaming them breaks the updates, also for the versions already installed.
 
 **Signing:** the workflow reads the keystore from these repository secrets:
 - `SIGNING_KEYSTORE_BASE64`: the keystore file, Base64-encoded
@@ -162,7 +146,7 @@ To sign local builds with the same key, so they install over the released APKs, 
 
 **For each release:**
 1. Bump `versionCode` and `versionName` in both `sender/build.gradle.kts` and `receiver/build.gradle.kts` (the two apps share the same version), then commit.
-2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs. Nothing in the build checks it against `versionName`, but Obtainium and the in-app updater compare the two to tell whether the installed app is up to date: a tag that doesn't match keeps offering the update.
+2. Push a tag named `v` + `versionName`: `git tag v1.2.2 && git push origin main v1.2.2`. The tag names the release and its APKs. Nothing in the build checks it against `versionName`, but the in-app updater (like Obtainium) compares the two to tell whether the installed app is up to date: a tag that doesn't match keeps offering the update.
 
 ---
 *Created by AI*
