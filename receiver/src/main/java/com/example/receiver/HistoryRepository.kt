@@ -14,18 +14,24 @@ import java.text.Normalizer
 
 private val Context.historyDataStore: DataStore<Preferences> by preferencesDataStore(name = "history_settings")
 
-data class HistoryItem(val title: String, val url: String, val timestamp: Long)
+data class HistoryItem(
+    val title: String,
+    val url: String,
+    val timestamp: Long,
+    /** Blank if the place has none, null if it's still to be looked up (see [HistoryRepository.lookUpAddress]). */
+    val address: String? = "",
+)
 
 /**
- * The entries with all the words of [query], in any order, in their title or link (also in the address
- * written inside a link). Uppercase letters and accents don't matter.
+ * The entries with all the words of [query], in any order, in their title, address or link (also in the
+ * address written inside a link). Uppercase letters and accents don't matter.
  */
 fun searchHistory(items: List<HistoryItem>, query: String): List<HistoryItem> {
     val words = simplified(query).split(' ').filter { it.isNotEmpty() }
     if (words.isEmpty()) return items
     return items.filter { item ->
         // As it is too: a link pasted to look for it is encoded
-        val text = simplified("${item.title} ${item.url} ${MapsUtils.decode(item.url)}")
+        val text = simplified("${item.title} ${item.address.orEmpty()} ${item.url} ${MapsUtils.decode(item.url)}")
         words.all { it in text }
     }
 }
@@ -42,6 +48,18 @@ class HistoryRepository(val context: Context) {
         // AUTO-FIX: ntfy sends seconds, but Date() expects milliseconds.
         // If the timestamp is too small (less than year 2286 in seconds), it's likely seconds.
         private fun toMillis(timestamp: Long): Long = if (timestamp in 1..9999999999L) timestamp * 1000 else timestamp
+
+        private fun titleOf(entry: JSONObject): String = IncomingMessage.withoutGenericTitle(entry.optString("title"))
+
+        /** Only the address of a short link is saved, since it has to be looked up: other links have it in them. */
+        private fun addressOf(entry: JSONObject): String? {
+            val url = entry.optString("url")
+            return when {
+                entry.has("address") -> entry.optString("address")
+                MapsUtils.isShortLink(url) -> null
+                else -> MapsUtils.extractAddress(url, titleOf(entry)).orEmpty()
+            }
+        }
     }
 
     val historyItems: Flow<List<HistoryItem>> = context.historyDataStore.data
@@ -52,9 +70,10 @@ class HistoryRepository(val context: Context) {
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 items.add(HistoryItem(
-                    IncomingMessage.withoutGenericTitle(obj.optString("title")),
+                    titleOf(obj),
                     obj.optString("url"),
-                    toMillis(obj.optLong("timestamp"))
+                    toMillis(obj.optLong("timestamp")),
+                    addressOf(obj)
                 ))
             }
             items.sortedByDescending { it.timestamp }
@@ -95,6 +114,25 @@ class HistoryRepository(val context: Context) {
         return isAdded
     }
 
+    /**
+     * Asks Google Maps for the address of the entries with the short link [url], and saves it with them.
+     * Without an answer (e.g. offline) it's still to be looked up.
+     */
+    suspend fun lookUpAddress(url: String) {
+        if (!MapsUtils.isShortLink(url)) return
+        val fullUrl = MapsUtils.expandShortLinkOrNull(url) ?: return
+        context.historyDataStore.edit { preferences ->
+            val jsonArray = JSONArray(preferences[HISTORY_KEY] ?: "[]")
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                if (obj.optString("url") == url) {
+                    obj.put("address", MapsUtils.extractAddress(fullUrl, titleOf(obj)).orEmpty())
+                }
+            }
+            preferences[HISTORY_KEY] = jsonArray.toString()
+        }
+    }
+
     suspend fun removeHistoryItem(item: HistoryItem) {
         context.historyDataStore.edit { preferences ->
             val jsonArray = JSONArray(preferences[HISTORY_KEY] ?: "[]")
@@ -117,6 +155,7 @@ class HistoryRepository(val context: Context) {
                 put("title", item.title)
                 put("url", item.url)
                 put("timestamp", item.timestamp)
+                if (item.address != null) put("address", item.address)
             }
             val newList = JSONArray()
             var isPlaced = false

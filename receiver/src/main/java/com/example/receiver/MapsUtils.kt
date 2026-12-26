@@ -50,6 +50,8 @@ object MapsUtils {
     // maps.google.com?q=<name, address>&ftid=... (what short links expand to), or a search
     private val PLACE_TEXT_PATH = Regex("/maps/(?:place|search)/([^/?#]+)")
     private val PLACE_TEXT_PARAM = Regex("[?&](?:q|query)=([^&#]+)")
+    // The label of the place in a geo: link, after its coordinates or address
+    private val GEO_LABEL = Regex("\\([^()]*\\)$")
     private val DMS_REGEX = Regex("(\\d+)°(\\d+)'([\\d.]+)\"([NS])\\s+(\\d+)°(\\d+)'([\\d.]+)\"([EW])")
     // Whole words only, so that e.g. "Pinerolo" or "Pizzeria Alpina" are not taken for a dropped pin
     private val DROPPED_PIN_TITLE = Regex("\\b(pin|segnaposto|marcador|repère|gesetzte nadel)\\b", RegexOption.IGNORE_CASE)
@@ -59,28 +61,33 @@ object MapsUtils {
         .callTimeout(5, TimeUnit.SECONDS) // Don't hold up opening the navigator on a slow network
         .build()
 
+    /** A Google Maps link (maps.app.goo.gl, goo.gl/maps) that says nothing of its place until it's expanded. */
+    fun isShortLink(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host
+        return host == "maps.app.goo.gl" || host == "goo.gl"
+    }
+
     /**
-     * Resolves Google Maps short links (maps.app.goo.gl, goo.gl/maps) to their full versions.
+     * Resolves Google Maps short links to their full versions: [shortUrl] itself when it isn't a short link
+     * or leads nowhere, null when there was no answer (e.g. offline), so that it may work another time.
      * This is a blocking network call and should be called from a background thread.
      */
-    fun resolveShortLink(shortUrl: String): String {
-        val host = shortUrl.toHttpUrlOrNull()?.host ?: return shortUrl
-        if (host != "maps.app.goo.gl" && host != "goo.gl") {
-            return shortUrl
-        }
+    private fun resolveShortLink(shortUrl: String): String? {
+        if (!isShortLink(shortUrl)) return shortUrl
 
         return try {
             val request = Request.Builder().url(shortUrl).build()
             client.newCall(request).execute().use { response ->
                 val location = response.header("Location")
-                if (response.isRedirect && location != null && location.startsWith("http")) {
-                    location
-                } else {
-                    shortUrl
+                when {
+                    response.isRedirect && location != null && location.startsWith("http") -> location
+                    // Too many requests, or a problem of the server
+                    response.code == 429 || response.code >= 500 -> null
+                    else -> shortUrl
                 }
             }
         } catch (_: Exception) {
-            shortUrl
+            null
         }
     }
 
@@ -88,7 +95,10 @@ object MapsUtils {
      * The full link a Google Maps short link redirects to, or [url] itself when it isn't a short link
      * or can't be expanded (e.g. offline).
      */
-    suspend fun expandShortLink(url: String): String = withContext(Dispatchers.IO) { resolveShortLink(url) }
+    suspend fun expandShortLink(url: String): String = expandShortLinkOrNull(url) ?: url
+
+    /** Like [expandShortLink], but null when a short link can't be expanded now and may be another time. */
+    suspend fun expandShortLinkOrNull(url: String): String? = withContext(Dispatchers.IO) { resolveShortLink(url) }
 
     /**
      * Like [getWazeUri], for a link and its [fullUrl] (see [expandShortLink]): the full link gives Waze
@@ -272,10 +282,50 @@ object MapsUtils {
      * other links, and for a short link, which has to be expanded first (see [expandShortLink]).
      */
     fun extractPlaceText(url: String): String? {
-        if (!isGoogleMapsLink(url) && !url.contains("//maps.google.")) return null
+        if (!isFullGoogleMapsLink(url)) return null
         // Found before decoding: an address may contain an encoded "/" or "&"
         val match = PLACE_TEXT_PATH.find(url) ?: PLACE_TEXT_PARAM.find(url) ?: return null
         return decode(match.groupValues[1]).trim().ifEmpty { null }
+    }
+
+    // maps.google.com?q=... has no "/maps" in it
+    private fun isFullGoogleMapsLink(url: String): Boolean = isGoogleMapsLink(url) || url.contains("//maps.google.")
+
+    /**
+     * The address of the place in a link, to show next to its [title] (see [addressBesideTitle]). Null when
+     * the link has none (see [extractNameAndAddress]) or the title is the address.
+     */
+    fun extractAddress(url: String, title: String): String? =
+        extractNameAndAddress(url)?.let { addressBesideTitle(it, title) }
+
+    /**
+     * The address of the place in a link, after the place's name if it has one. For a route, those of its
+     * destination. Null when the link has only coordinates or a name, and for a short link, which has to be
+     * expanded first (see [expandShortLink]).
+     */
+    fun extractNameAndAddress(url: String): String? {
+        val isGeo = url.startsWith("geo:", ignoreCase = true)
+        val text = when {
+            isGeo -> PLACE_TEXT_PARAM.find(url)?.let { decode(it.groupValues[1]).trim().replace(GEO_LABEL, "").trim() }
+            !isFullGoogleMapsLink(url) -> null
+            // Without the route's details, which give the coordinates of the destination instead of its address
+            else -> extractRouteStop(url.substringBefore("/data=")) ?: extractPlaceText(url)
+        }
+        if (text.isNullOrEmpty() || COORDS_ONLY.matches(text) || DMS_REGEX.containsMatchIn(text)) return null
+        // Google Maps writes "name, address": without a comma it's only a name. In a geo: link it was typed
+        return if (isGeo || ',' in text) text else null
+    }
+
+    /** [nameAndAddress] without the name, when [title] says it already. Null when nothing else is left. */
+    fun addressBesideTitle(nameAndAddress: String, title: String): String? {
+        val name = title.trim()
+        if (name.isEmpty() || !nameAndAddress.startsWith(name, ignoreCase = true)) return nameAndAddress
+        val rest = nameAndAddress.substring(name.length).trim()
+        return when {
+            rest.isEmpty() -> null // The title is the address
+            rest.startsWith(",") -> rest.drop(1).trim().ifEmpty { null }
+            else -> nameAndAddress // The title is only the beginning of a longer name
+        }
     }
 
     /**

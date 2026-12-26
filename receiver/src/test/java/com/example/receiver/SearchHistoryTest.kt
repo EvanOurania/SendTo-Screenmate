@@ -31,6 +31,14 @@ class SearchHistoryTest {
     }
 
     @Test
+    fun alsoInTheAddressLookedUp() {
+        val lookedUp = cafe.copy(address = "Piazza Saffi, 5, 47121 Forlì FC")
+        assertEquals(listOf(lookedUp, address), searchHistory(listOf(lookedUp, address, news), "forli"))
+        // Still to be looked up
+        assertEquals(emptyList<HistoryItem>(), searchHistory(listOf(cafe.copy(address = null)), "null"))
+    }
+
+    @Test
     fun anEmptySearchShowsAll() {
         assertEquals(items, searchHistory(items, "  "))
     }

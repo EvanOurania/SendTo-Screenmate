@@ -84,6 +84,14 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
         }
     }
 
+    // The addresses not known yet (e.g. received offline, or by a version that didn't look for them), one at
+    // a time from the newest: once one is saved the next follows. Without an answer from Google Maps they
+    // wait until the screen opens again
+    val urlToLookUp = remember(historyItems) { historyItems.firstOrNull { it.address == null }?.url }
+    LaunchedEffect(urlToLookUp) {
+        if (urlToLookUp != null) repository.lookUpAddress(urlToLookUp)
+    }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -292,6 +300,7 @@ fun HistoryItemCard(item: HistoryItem, isFavorite: Boolean, onClick: () -> Unit)
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                SavedLinkAddress(item.address)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = item.url,

@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,20 @@ fun untitledLabel(url: String): Int = when {
     MapsUtils.isLocationLink(url) -> R.string.untitled_place
     url.startsWith("http") -> R.string.untitled_web_page
     else -> R.string.untitled_text
+}
+
+/** The address on a card, between its name and its link. Nothing when there's none, or it isn't known yet. */
+@Composable
+fun SavedLinkAddress(address: String?) {
+    if (address.isNullOrBlank()) return
+    Text(
+        text = address,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 4.dp)
+    )
 }
 
 fun copyText(context: Context, text: String) {

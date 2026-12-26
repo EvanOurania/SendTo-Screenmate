@@ -125,6 +125,15 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     LaunchedEffect(favorites) { draggedItems = null }
     val shownItems = draggedItems ?: sortedItems
 
+    // The addresses not known yet, one at a time: once one is saved the next follows. Without an answer from
+    // Google Maps they wait until the screen opens again. Not while one is dragged: saving would put the
+    // list back in its old order
+    val urlToLookUp = remember(sortedItems) { sortedItems.firstOrNull { it.address == null }?.url }
+    val isReordered = draggedItems != null
+    LaunchedEffect(urlToLookUp, isReordered) {
+        if (urlToLookUp != null && !isReordered) repository.lookUpAddress(urlToLookUp)
+    }
+
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         val items = draggedItems ?: sortedItems
@@ -293,6 +302,7 @@ private fun FavoriteItemCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    SavedLinkAddress(remember(item) { item.address })
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = item.url,

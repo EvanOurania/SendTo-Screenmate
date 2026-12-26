@@ -259,6 +259,65 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testExtractAddress() {
+        // Without the name, which is the title
+        assertEquals("Bismarckstraße 91, 41061 Mönchengladbach", MapsUtils.extractAddress(fullPlaceUrl, "Café Heinemann"))
+        assertEquals("Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractAddress(newerFullPlaceUrl, "colosseo"))
+        // With it, when the title is another one, or only its beginning
+        val whole = "Colosseo, Piazza del Colosseo, 1, 00184 Roma RM"
+        assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, ""))
+        assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, "Gita a Roma"))
+        assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, "Colos"))
+        assertEquals("The title says it all", null, MapsUtils.extractAddress(newerFullPlaceUrl, whole))
+    }
+
+    @Test
+    fun testExtractAddressOfARoute() {
+        assertEquals(
+            "Piazza del Duomo, Milano",
+            MapsUtils.extractAddress(
+                "https://www.google.com/maps/dir/Roma/Piazza+del+Duomo,+Milano/@43.5,10.9,7z/data=!4m2!1d12.49!2d41.89!1d9.19!2d45.46", ""
+            )
+        )
+        assertEquals(
+            "Via Roma 1, Milano",
+            MapsUtils.extractAddress("https://www.google.com/maps/dir/?api=1&destination=Via+Roma+1,+Milano", "Casa")
+        )
+        assertEquals(null, MapsUtils.extractAddress("https://www.google.com/maps/dir//45.4642,9.19", ""))
+    }
+
+    @Test
+    fun testExtractAddressOfAGeoLink() {
+        assertEquals("Via Roma 1", MapsUtils.extractAddress("geo:0,0?q=Via%20Roma%201", "Casa"))
+        assertEquals("Via Roma 1", MapsUtils.extractAddress("geo:0,0?q=Via+Roma+1(Casa)", "Casa"))
+        assertEquals("Its title is the address", null, MapsUtils.extractAddress("geo:0,0?q=Via%20Roma%201", "Via Roma 1"))
+        assertEquals(null, MapsUtils.extractAddress("geo:45.4642,9.19?q=45.4642,9.19(Casa)", "Casa"))
+        assertEquals(null, MapsUtils.extractAddress("geo:45.4642,9.19", ""))
+    }
+
+    @Test
+    fun testExtractAddressWhenThereIsNone() {
+        assertEquals("Not expanded", null, MapsUtils.extractAddress(shortPlaceUrl, "Café Heinemann"))
+        assertEquals("Only a name", null, MapsUtils.extractAddress("https://www.google.com/maps/place/Colosseo/@41.89,12.49,17z", ""))
+        assertEquals("Coordinates", null, MapsUtils.extractAddress("https://www.google.com/maps/search/41.89,+12.49", ""))
+        assertEquals(
+            "Coordinates", null,
+            MapsUtils.extractAddress("https://www.google.com/maps/place/41%C2%B053'24.1%22N+12%C2%B029'32.2%22E/@41.89,12.49,17z", "")
+        )
+        assertEquals("Not a map", null, MapsUtils.extractAddress("https://example.com/?destination=Via+Roma,+Milano", ""))
+        assertEquals("Text", null, MapsUtils.extractAddress("Via Roma 1, Milano", ""))
+    }
+
+    @Test
+    fun testIsShortLink() {
+        assertTrue(MapsUtils.isShortLink(shortPlaceUrl))
+        assertTrue(MapsUtils.isShortLink("https://goo.gl/maps/abcde"))
+        assertFalse(MapsUtils.isShortLink(newerFullPlaceUrl))
+        assertFalse(MapsUtils.isShortLink("geo:0,0?q=Via%20Roma%201"))
+        assertFalse(MapsUtils.isShortLink("Via Roma 1, Milano"))
+    }
+
+    @Test
     fun testHasStopsBeforeDestination() {
         assertTrue(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir/Roma/Firenze/Milano/@43.5,10.9,7z"))
         assertTrue(MapsUtils.hasStopsBeforeDestination("https://www.google.com/maps/dir//Firenze/Milano"))

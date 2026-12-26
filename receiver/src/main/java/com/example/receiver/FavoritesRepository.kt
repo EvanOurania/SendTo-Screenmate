@@ -29,8 +29,21 @@ data class FavoriteItem(
     val pinOrder: Int = 0,
     /** Its own icon; null: the one all those like it have (see [shownIcon]). */
     val icon: ShortcutIcon? = null,
+    /**
+     * For a short link, the place's name and address that Google Maps gave: whole, since the title may
+     * change. Blank if it has none, null if it's still to be looked up.
+     */
+    val foundAddress: String? = null,
 ) {
     val shownIcon: ShortcutIcon get() = icon ?: defaultIcon(url)
+
+    /** To show next to the title. Blank if it has none, null if it's still to be looked up (see [FavoritesRepository.lookUpAddress]). */
+    val address: String?
+        get() = when {
+            !MapsUtils.isShortLink(url) -> MapsUtils.extractAddress(url, title).orEmpty()
+            foundAddress == null -> null
+            else -> MapsUtils.addressBesideTitle(foundAddress, title).orEmpty()
+        }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("title", title)
@@ -41,6 +54,7 @@ data class FavoriteItem(
         put("pinned", pinned)
         put("pinOrder", pinOrder)
         icon?.let { put("icon", it.toJson()) }
+        foundAddress?.let { put("foundAddress", it) }
     }
 
     companion object {
@@ -57,6 +71,7 @@ data class FavoriteItem(
             pinned = json.optBoolean("pinned"),
             pinOrder = json.optInt("pinOrder"),
             icon = ShortcutIcon.fromJson(json.optJSONObject("icon")),
+            foundAddress = if (json.has("foundAddress")) json.optString("foundAddress") else null,
         )
     }
 }
@@ -133,6 +148,17 @@ class FavoritesRepository(private val context: Context) {
         items.map { if (it.url == url) it.copy(title = title) else it }
     }
 
+    /**
+     * Asks Google Maps for the address of the favorite with the short link [url], and saves it. Without an
+     * answer (e.g. offline) it's still to be looked up.
+     */
+    suspend fun lookUpAddress(url: String) {
+        if (!MapsUtils.isShortLink(url)) return
+        val fullUrl = MapsUtils.expandShortLinkOrNull(url) ?: return
+        val foundAddress = MapsUtils.extractNameAndAddress(fullUrl).orEmpty()
+        edit { items -> items.map { if (it.url == url) it.copy(foundAddress = foundAddress) else it } }
+    }
+
     /** Changes all that the user can of the favorite [url]. False if another one has the link [newUrl] already. */
     suspend fun change(url: String, title: String, newUrl: String, icon: ShortcutIcon?): Boolean {
         var isChanged = false
@@ -141,7 +167,12 @@ class FavoritesRepository(private val context: Context) {
                 items
             } else {
                 isChanged = true
-                items.map { if (it.url == url) it.copy(title = title, url = newUrl, icon = icon) else it }
+                items.map {
+                    if (it.url != url) return@map it
+                    // Another link may be another place
+                    val foundAddress = if (newUrl == url) it.foundAddress else null
+                    it.copy(title = title, url = newUrl, icon = icon, foundAddress = foundAddress)
+                }
             }
         }
         return isChanged

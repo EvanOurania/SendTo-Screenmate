@@ -390,12 +390,13 @@ class NtfyListenerService : Service() {
                     statsRepo.ensureSeeded()
                     val historyTimestamp = if (sentTime > 0) sentTime * 1000 else System.currentTimeMillis()
                     // Not again when the server sends it again
-                    if (historyRepo.addHistoryItem(refinedTitle, targetUrl, historyTimestamp)) {
-                        statsRepo.recordReceived(targetUrl, refinedTitle, historyTimestamp)
-                    }
+                    val isAdded = historyRepo.addHistoryItem(refinedTitle, targetUrl, historyTimestamp)
+                    if (isAdded) statsRepo.recordReceived(targetUrl, refinedTitle, historyTimestamp)
                     // Only now that it's safe in the history: after the receipt the Sender forgets it
                     if (linkId != null) ReceiverRepository(this@NtfyListenerService).addReceivedLinkId(linkId)
                     if (needsReceipt) sendDeliveryReceipt(receiptUrl, messageId, linkId)
+                    // Last, since it may take a few seconds
+                    if (isAdded) historyRepo.lookUpAddress(targetUrl)
                 }
 
                 // Sent before the last link shown, but arrived after it: it only goes to the history
