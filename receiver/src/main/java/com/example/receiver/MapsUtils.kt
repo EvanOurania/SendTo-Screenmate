@@ -445,9 +445,10 @@ object MapsUtils {
     }
 
     /**
-     * Formats a Waze-specific URI, including place name as a label if available. For a route, Waze
+     * Formats a Waze-specific URI: the place's coordinates, or else what to search for. For a route, Waze
      * can't take several stops: it navigates to the destination or, with [firstStop], to the first stop.
-     * With [navigate] Waze starts navigating right away; otherwise it shows the place, and "Go" starts.
+     * With [navigate] Waze starts navigating right away; otherwise it shows the place or the way to it, and
+     * the user starts from there.
      */
     fun getWazeUri(url: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String {
         val navigateParam = if (navigate) "&navigate=yes" else ""
@@ -455,22 +456,15 @@ object MapsUtils {
         // title may name another stop, so neither of them is used here.
         extractRouteStop(url, firstStop)?.let { stop ->
             return if (COORDS_ONLY.matches(stop)) {
-                "waze://?ll=$stop$navigateParam"
+                wazeUriForCoordinates(stop, navigate)
             } else {
                 "waze://?q=${URLEncoder.encode(stop, StandardCharsets.UTF_8.toString())}$navigateParam"
             }
         }
 
         val coords = extractCoordinates(url) ?: extractCoordinatesFromTitle(title)
-        val placeName = extractPlaceName(url) ?: if (!isDroppedPinTitle(title)) title else null
-        
         return if (coords != null) {
-            if (placeName != null && placeName.isNotBlank()) {
-                val encodedPlace = URLEncoder.encode(placeName, StandardCharsets.UTF_8.toString())
-                "waze://?ll=$coords$navigateParam&q=$encodedPlace"
-            } else {
-                "waze://?ll=$coords$navigateParam"
-            }
+            wazeUriForCoordinates(coords, navigate)
         } else {
             // The address in the link, not the whole link: Waze opens neither Google Maps links nor
             // geo: ones (e.g. the Sender's "Send Address") when it searches
@@ -478,6 +472,14 @@ object MapsUtils {
             "waze://?q=${URLEncoder.encode(query, StandardCharsets.UTF_8.toString())}$navigateParam"
         }
     }
+
+    /**
+     * Without the place's name: Waze never shows it. With the name in q=, it doesn't start navigating right
+     * away, and without navigate=yes it searches for the name instead of going to the coordinates.
+     * overview=yes asks for the preview of the route: with only the coordinates, Waze just moves the map there.
+     */
+    private fun wazeUriForCoordinates(coordinates: String, navigate: Boolean): String =
+        "waze://?ll=$coordinates&navigate=yes" + if (navigate) "" else "&overview=yes"
 
     /** The text that Copy copies: the link, or just the address (or coordinates) of a geo: link. */
     fun getTextToCopy(url: String): String {

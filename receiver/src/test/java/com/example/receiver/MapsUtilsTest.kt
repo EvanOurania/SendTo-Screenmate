@@ -100,10 +100,17 @@ class MapsUtilsTest {
 
     @Test
     fun testWazeUriWithoutNavigating() {
-        // Waze shows the place, and "Go" starts navigating
+        // With coordinates Waze shows the way there, and the user starts navigating
         val place = "https://www.google.com/maps/place/Colosseo/@41.8902102,12.4922309,17z/data=!3m1!4b1!4m6!3m5" +
             "!1s0x132f61b6532013ad:0x28f1c82e908503c4!8m2!3d41.8902102!4d12.4922309"
-        assertEquals("waze://?ll=41.8902102,12.4922309&q=Colosseo", MapsUtils.getWazeUri(place, "", navigate = false))
+        val preview = "waze://?ll=41.8902102,12.4922309&navigate=yes&overview=yes"
+        assertEquals(preview, MapsUtils.getWazeUri(place, "", navigate = false))
+        assertEquals("Typed", preview, MapsUtils.getWazeUri("geo:41.8902102,12.4922309?q=41.8902102,12.4922309", "Gita", navigate = false))
+        assertEquals(
+            "Route",
+            preview,
+            MapsUtils.getWazeUri("https://www.google.com/maps/dir/?api=1&destination=41.8902102,12.4922309", "Gita", navigate = false)
+        )
         assertEquals(
             "waze://?q=Firenze",
             MapsUtils.getWazeUri("https://www.google.com/maps/dir/Roma/Firenze/Milano", "", firstStop = true, navigate = false)
@@ -181,10 +188,13 @@ class MapsUtilsTest {
     }
 
     @Test
-    fun testWazeUriForPlaceIsUnchanged() {
+    fun testWazeUriForPlaceWithCoordinates() {
         val url = "https://www.google.com/maps/place/Colosseo/@41.8902102,12.4922309,17z/data=!3m1!4b1!4m6!3m5" +
             "!1s0x132f61b6532013ad:0x28f1c82e908503c4!8m2!3d41.8902102!4d12.4922309"
-        assertEquals("waze://?ll=41.8902102,12.4922309&navigate=yes&q=Colosseo", MapsUtils.getWazeUri(url, ""))
+        // Without the name, from the link or the title: with it Waze stops at the preview of the route
+        val expected = "waze://?ll=41.8902102,12.4922309&navigate=yes"
+        assertEquals(expected, MapsUtils.getWazeUri(url, ""))
+        assertEquals(expected, MapsUtils.getWazeUri("geo:41.8902102,12.4922309?q=41.8902102,12.4922309", "Gita"))
     }
 
     // Where a real maps.app.goo.gl link to a place shared from the app redirects to: no coordinates
