@@ -52,7 +52,10 @@ jobs:
           ./gradlew assembleRelease
           mkdir -p dist
           publish() {
-            local outputs="$1/build/outputs/apk/release" name="dist/$2-$GITHUB_REF_NAME" api profile
+            local outputs="$1/build/outputs/apk/release" version name api profile
+            # The app's own version, not the tag's: the in-app updater reads it from the APK's name
+            version=$(jq -er '.elements[0].versionName' "$outputs/output-metadata.json")
+            name="dist/$2-v$version"
             cp "$outputs/$1-release.apk" "$name.apk"
             # There's a baseline profile (.dm) for each format, from the Android version (API level) in
             # its name on. The in-app updater picks one by that name.

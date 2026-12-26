@@ -103,8 +103,14 @@ class AppUpdaterTest {
 
         val receiver = AppUpdater.parseRelease(RELEASE, "ScreenMate-Receiver-")!!
         assertEquals("https://example.com/receiver.apk", receiver.assetUrl)
-        assertEquals("1.5.0", receiver.version)
         assertEquals("https://example.com/v1.5.0", receiver.pageUrl)
+    }
+
+    @Test
+    fun readsTheVersionOfEachApp() {
+        // The Sender hasn't changed since v1.4.0: it isn't offered again to those who have it
+        assertEquals("1.4.0", AppUpdater.parseRelease(RELEASE, "SendTo-ScreenMate-")!!.version)
+        assertEquals("1.5.0", AppUpdater.parseRelease(RELEASE, "ScreenMate-Receiver-")!!.version)
     }
 
     @Test
@@ -169,7 +175,7 @@ class AppUpdaterTest {
                 {"name": "ScreenMate-Receiver-v1.5.0-api28.dm", "size": 5998, "browser_download_url": "https://example.com/receiver-28.dm"},
                 {"name": "ScreenMate-Receiver-v1.5.0-api31.dm", "size": 6036, "browser_download_url": "https://example.com/receiver-31.dm"},
                 {"name": "ScreenMate-Receiver-v1.5.0.apk", "size": 2652362, "browser_download_url": "https://example.com/receiver.apk"},
-                {"name": "SendTo-ScreenMate-v1.5.0.apk", "size": 9890220, "browser_download_url": "https://example.com/sender.apk"}
+                {"name": "SendTo-ScreenMate-v1.4.0.apk", "size": 9890220, "browser_download_url": "https://example.com/sender.apk"}
             ]
         }"""
     }

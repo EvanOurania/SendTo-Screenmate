@@ -16,8 +16,9 @@
  * limitations under the License.
  *
  * Changes for SendTo ScreenMate: taken from org.microg.gms.ui.updater.AppUpdater. The latest release
- * is read from this project's GitHub releases, and the APK is picked by the app's name. The state and
- * the dialogs moved to UpdateViewModel and UpdatePrompt (Compose). A download cut short is discarded.
+ * is read from this project's GitHub releases, and the APK is picked by the app's name, which also
+ * tells its version. The state and the dialogs moved to UpdateViewModel and UpdatePrompt (Compose).
+ * A download cut short is discarded.
  * The release can also have the app's baseline profile, installed by UpdateInstaller.
  * Left out: pre-releases, variants of the APK, release notes and the daily check in the background.
  */
@@ -39,6 +40,7 @@ import java.net.URL
 
 /** A release newer than the installed one, or not: see [AppUpdater.compareVersions]. */
 internal data class UpdateInfo(
+    /** The app's own version, which can be lower than the release's (see [AppUpdater.parseRelease]). */
     val version: String,
     val assetUrl: String,
     val assetSize: Long,
@@ -78,7 +80,8 @@ internal object AppUpdater {
 
     /**
      * Both apps are in the same release: [assetPrefix] is what the names of this app's files start with
-     * (see .github/workflows/build.yml).
+     * (see .github/workflows/build.yml). The version comes after it, and not from the release's tag:
+     * an app that hasn't changed is in the release with the version it already had.
      */
     fun parseRelease(json: String, assetPrefix: String, sdk: Int = Build.VERSION.SDK_INT): UpdateInfo? {
         return try {
@@ -91,7 +94,9 @@ internal object AppUpdater {
                 .filter { (api) -> api <= sdk }
                 .maxByOrNull { (api) -> api }?.second
             UpdateInfo(
-                version = normalizeVersion(root.getString("tag_name")),
+                version = normalizeVersion(
+                    asset.getString("name").removePrefix(assetPrefix).removeSuffix(".apk")
+                ),
                 assetUrl = asset.getString("browser_download_url"),
                 assetSize = asset.optLong("size"),
                 profileUrl = profile?.getString("browser_download_url"),
