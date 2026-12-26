@@ -1,5 +1,6 @@
 package com.example.receiver
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,9 +9,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +58,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -67,8 +73,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 /**
  * The saved links: from the history (swiped to the left there), shared by other apps, or typed in
  * [FavoriteEditorActivity]. The pinned ones come first, in the order the user drags them into; the others
- * are sorted as chosen in the top bar. Swiping one to the right deletes it, to the left pins it (or
- * unpins it).
+ * are sorted as chosen in the top bar, which has a search too. Swiping one to the right deletes it, to the
+ * left pins it (or unpins it).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +108,11 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     // The favorite put back with Undo, which opens instead of just appearing
     var restoredUrl by remember { mutableStateOf<String?>(null) }
 
+    val focusManager = LocalFocusManager.current
+
     fun deleteWithUndo(item: FavoriteItem) {
+        // While searching, the keyboard would cover Undo
+        focusManager.clearFocus()
         scope.launch {
             repository.remove(item)
             // Undo is offered for the last deletion only
@@ -123,7 +133,13 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     val sortedItems = remember(favorites, sort) { sortFavorites(favorites, sort) }
     var draggedItems by remember { mutableStateOf<List<FavoriteItem>?>(null) }
     LaunchedEffect(favorites) { draggedItems = null }
-    val shownItems = draggedItems ?: sortedItems
+
+    // Null: not searching
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    val shownItems = remember(sortedItems, draggedItems, query) {
+        searchFavorites(draggedItems ?: sortedItems, query.orEmpty())
+    }
+    BackHandler(enabled = query != null) { query = null }
 
     // The addresses not known yet, one at a time: once one is saved the next follows. Without an answer from
     // Google Maps they wait until the screen opens again. Not while one is dragged: saving would put the
@@ -135,6 +151,14 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     }
 
     val lazyListState = rememberLazyListState()
+    // What's found shows from the top. Not when the screen comes back as it was
+    var scrolledForQuery by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != scrolledForQuery) {
+            scrolledForQuery = query
+            lazyListState.scrollToItem(0)
+        }
+    }
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         val items = draggedItems ?: sortedItems
         // The pinned favorites move only among themselves (the others aren't reorderable)
@@ -144,52 +168,74 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // Not while searching: the first scroll would go into collapsing the title, which isn't there
+        modifier = if (query == null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         // The bottom is the navigation bar's (navigationPadding)
         contentWindowInsets = WindowInsets(0),
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { context.startActivity(FavoriteEditorActivity.intent(context, null)) },
-                icon = { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_favorite)) },
-                text = { Text(stringResource(R.string.new_favorite)) },
-                // Only the + once scrolled, to cover less of the favorites
-                expanded = !lazyListState.canScrollBackward,
-                modifier = Modifier.padding(bottom = navigationPadding.calculateBottomPadding())
-            )
+            // Not while searching: it would cover what's found, in the little room above the keyboard
+            if (query == null) {
+                ExtendedFloatingActionButton(
+                    onClick = { context.startActivity(FavoriteEditorActivity.intent(context, null)) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_favorite)) },
+                    text = { Text(stringResource(R.string.new_favorite)) },
+                    // Only the + once scrolled, to cover less of the favorites
+                    expanded = !lazyListState.canScrollBackward,
+                    modifier = Modifier.padding(bottom = navigationPadding.calculateBottomPadding())
+                )
+            }
         },
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.section_favorites), fontWeight = FontWeight.Medium) },
-                actions = {
-                    if (favorites.isNotEmpty()) {
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort))
+            val searchedText = query
+            if (searchedText != null) {
+                SavedLinksSearchBar(
+                    searchedText,
+                    hint = stringResource(R.string.search_favorites),
+                    onChange = { query = it },
+                    onClose = { query = null }
+                )
+            } else {
+                LargeTopAppBar(
+                    title = { Text(stringResource(R.string.section_favorites), fontWeight = FontWeight.Medium) },
+                    actions = {
+                        if (favorites.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_favorites))
                             }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                for (option in FavoritesSort.entries) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(option.label)) },
-                                        onClick = {
-                                            showSortMenu = false
-                                            scope.launch { repository.saveSort(option) }
-                                        },
-                                        leadingIcon = {
-                                            // An empty slot for the others, so that the texts line up
-                                            Box(modifier = Modifier.size(24.dp)) {
-                                                if (option == sort) Icon(Icons.Default.Check, contentDescription = null)
+                            Box {
+                                IconButton(onClick = { showSortMenu = true }) {
+                                    Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort))
+                                }
+                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                    for (option in FavoritesSort.entries) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(option.label)) },
+                                            onClick = {
+                                                showSortMenu = false
+                                                scope.launch { repository.saveSort(option) }
+                                            },
+                                            leadingIcon = {
+                                                // An empty slot for the others, so that the texts line up
+                                                Box(modifier = Modifier.size(24.dp)) {
+                                                    if (option == sort) Icon(Icons.Default.Check, contentDescription = null)
+                                                }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
+                    },
+                    scrollBehavior = scrollBehavior
+                )
+            }
         }
     ) { scaffoldPadding ->
+        // Above the keyboard too, while searching
+        val bottomPadding = maxOf(
+            navigationPadding.calculateBottomPadding(),
+            WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        )
         if (loadedFavorites == null) {
             // Loading
         } else if (shownItems.isEmpty()) {
@@ -197,12 +243,12 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(scaffoldPadding)
-                    .padding(navigationPadding)
+                    .padding(bottom = bottomPadding)
                     .padding(horizontal = 32.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    stringResource(R.string.no_favorites),
+                    stringResource(if (favorites.isEmpty()) R.string.no_favorites else R.string.no_favorites_found),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -213,18 +259,20 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = scaffoldPadding.calculateTopPadding() + 16.dp,
-                    // Room for the button that adds one
-                    bottom = navigationPadding.calculateBottomPadding() + 96.dp,
+                    // Room for the button that adds one, which isn't there while searching
+                    bottom = bottomPadding + if (query == null) 96.dp else 32.dp,
                     start = 16.dp,
                     end = 16.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(shownItems, key = { it.url }) { item ->
+                    // Not while searching: their order is that of all the pinned ones, not only of those found
+                    val canMove = item.pinned && query == null
                     ReorderableItem(
                         reorderableState,
                         key = item.url,
-                        enabled = item.pinned,
+                        enabled = canMove,
                         // No fading in: a favorite put back opens instead
                         animateItemModifier = Modifier.animateItem(fadeInSpec = null)
                     ) {
@@ -245,6 +293,7 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
                                 onEdit = { context.startActivity(FavoriteEditorActivity.intent(context, item.url)) },
                                 onChangeIcon = { context.startActivity(FavoriteEditorActivity.iconIntent(context, item.url)) },
                                 onTogglePin = { scope.launch { repository.setPinned(item.url, !item.pinned) } },
+                                canMove = canMove,
                                 dragHandle = {
                                     // Dragging it moves the favorite among the pinned ones
                                     IconButton(
@@ -273,7 +322,7 @@ fun FavoritesScreen(navigationPadding: PaddingValues, snackbarHostState: Snackba
     }
 }
 
-/** [dragHandle] is shown for a pinned favorite. Long-pressing it shows [SavedLinkMenu]. */
+/** [dragHandle] is shown if it [canMove]. Long-pressing the card shows [SavedLinkMenu]. */
 @Composable
 private fun FavoriteItemCard(
     item: FavoriteItem,
@@ -282,6 +331,7 @@ private fun FavoriteItemCard(
     onEdit: () -> Unit,
     onChangeIcon: () -> Unit,
     onTogglePin: () -> Unit,
+    canMove: Boolean,
     dragHandle: @Composable () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -311,7 +361,7 @@ private fun FavoriteItemCard(
                         maxLines = 2
                     )
                 }
-                if (item.pinned) dragHandle()
+                if (canMove) dragHandle()
                 IconButton(onClick = onTogglePin) {
                     Icon(
                         painterResource(if (item.pinned) R.drawable.ic_push_pin else R.drawable.ic_push_pin_outline),

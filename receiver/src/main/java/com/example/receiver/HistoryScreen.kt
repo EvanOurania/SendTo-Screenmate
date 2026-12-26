@@ -6,11 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -19,15 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -59,7 +51,11 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
     // The entry put back with Undo, which opens instead of just appearing
     var restoredKey by remember { mutableStateOf<String?>(null) }
 
+    val focusManager = LocalFocusManager.current
+
     fun deleteWithUndo(item: HistoryItem) {
+        // While searching, the keyboard would cover Undo
+        focusManager.clearFocus()
         scope.launch {
             repository.removeHistoryItem(item)
             // Undo is offered for the last deletion only
@@ -77,6 +73,8 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
     }
 
     fun addToFavorites(item: HistoryItem) {
+        // The keyboard would cover the message too
+        focusManager.clearFocus()
         scope.launch {
             val isAdded = favoritesRepository.add(item.title, item.url)
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -133,11 +131,17 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // Not while searching: the first scroll would go into collapsing the title, which isn't there
+        modifier = if (query == null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         topBar = {
             val searchedText = query
             if (searchedText != null) {
-                HistorySearchBar(searchedText, onChange = { query = it }, onClose = { query = null })
+                SavedLinksSearchBar(
+                    searchedText,
+                    hint = stringResource(R.string.search_history),
+                    onChange = { query = it },
+                    onClose = { query = null }
+                )
             } else {
                 LargeTopAppBar(
                     title = { Text(stringResource(R.string.section_history), fontWeight = FontWeight.Medium) },
@@ -209,53 +213,6 @@ fun HistoryScreen(navigationPadding: PaddingValues, snackbarHostState: SnackbarH
             }
         }
     }
-}
-
-/** In place of the title while searching, ready to type in. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HistorySearchBar(text: String, onChange: (String) -> Unit, onClose: () -> Unit) {
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    // Not again when the screen comes back with a search in it: the keyboard would cover the results
-    var isFocusRequested by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!isFocusRequested) {
-            isFocusRequested = true
-            focusRequester.requestFocus()
-        }
-    }
-    TopAppBar(
-        navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-            }
-        },
-        title = {
-            TextField(
-                value = text,
-                onValueChange = onChange,
-                placeholder = { Text(stringResource(R.string.search_history)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-            )
-        },
-        actions = {
-            if (text.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_search))
-                }
-            }
-        }
-    )
 }
 
 // A history entry is a link received at a time: the same link may come more than once

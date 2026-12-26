@@ -85,6 +85,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="section_history_and_favorites">Favorites &amp; History</string>
     <string name="section_settings">Settings</string>
     <string name="no_favorites">No favorites.\nTap + to add one, swipe a history entry to the left, or share a link from another app with “Add to favorites”.</string>
+    <string name="search_favorites">Search the favorites</string>
+    <string name="no_favorites_found">Nothing found in the favorites</string>
     <string name="new_favorite">New favorite</string>
     <string name="edit_favorite">Edit favorite</string>
     <string name="edit_address">Edit address or link</string>

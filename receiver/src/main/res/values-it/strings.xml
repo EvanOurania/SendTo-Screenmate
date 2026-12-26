@@ -82,6 +82,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="section_history_and_favorites">Preferiti e cronologia</string>
     <string name="section_settings">Impostazioni</string>
     <string name="no_favorites">Nessun preferito.\nTocca + per aggiungerne uno, scorri una voce della cronologia verso sinistra, oppure condividi un link da un\'altra app con “Aggiungi ai preferiti”.</string>
+    <string name="search_favorites">Cerca nei preferiti</string>
+    <string name="no_favorites_found">Nessun risultato nei preferiti</string>
     <string name="new_favorite">Nuovo preferito</string>
     <string name="edit_favorite">Modifica preferito</string>
     <string name="edit_address">Modifica indirizzo o link</string>
