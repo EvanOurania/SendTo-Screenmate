@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -47,8 +48,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +73,8 @@ private val CARD_PADDING = 24.dp
 /**
  * A shortcut's place chooser (see [PlacePage]): a card like the navigation app chooser, with a page at
  * a time and a swipe to the next one. Side by side, as many as fit, on wide screens. Shown by
- * [ChooserActivity]. [icons]: the places' own (see [PlaceSources.icons]).
+ * [PlaceChooser]. [icons]: the places' own (see [PlaceSources.icons]). [fadesIn]: false if its window
+ * does already. [picked]: what the card becomes once a place is tapped; without it, it stays as it is.
  */
 @Composable
 fun PlaceChooserContent(
@@ -77,10 +83,28 @@ fun PlaceChooserContent(
     icons: Map<String, ShortcutIcon>,
     onPick: (Destination) -> Unit,
     onClose: () -> Unit,
+    fadesIn: Boolean = true,
+    picked: PickedCard? = null,
 ) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    // Where the card is, for the option tapped
+    val card = remember { PlaceOptionPosition() }
+    val pick = { place: Destination, option: PlaceOptionPosition ->
+        when {
+            picked == null -> onPick(place)
+            // Only the first one
+            picked.option == null -> {
+                picked.option = option
+                scope.launch { picked.moveToBottom(card.coordinates, density) }
+                onPick(place)
+            }
+        }
+    }
+
     // The card fades in when the chooser opens
-    val cardAlpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { cardAlpha.animateTo(1f, tween(durationMillis = 400)) }
+    val cardAlpha = remember { Animatable(if (fadesIn) 0f else 1f) }
+    if (fadesIn) LaunchedEffect(Unit) { cardAlpha.animateTo(1f, tween(durationMillis = 200)) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -105,17 +129,25 @@ fun PlaceChooserContent(
         val titlesAsTabs = hasIndicator && hasTitles
 
         // A Surface takes the touches on it, so tapping the card doesn't close the chooser
-        val cardShape = RoundedCornerShape(28.dp)
+        val cardShape = RoundedCornerShape(CHOOSER_CARD_CORNER)
+        val cardColor = MaterialTheme.colorScheme.background
+        val availableHeight = constraints.maxHeight
         Surface(
             shape = cardShape,
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.widthIn(max = cardMaxWidth).graphicsLayer {
+            color = cardColor,
+            modifier = Modifier.widthIn(max = cardMaxWidth).onPlaced { card.coordinates = it }.graphicsLayer {
                 alpha = cardAlpha.value
                 shadowElevation = 12.dp.toPx()
                 shape = cardShape
+                picked?.run { place(availableHeight) }
             },
         ) {
-            Column(modifier = Modifier.padding(vertical = CARD_PADDING).fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .then(picked?.run { Modifier.coverRest(cardColor) } ?: Modifier)
+                    .padding(vertical = CARD_PADDING)
+                    .fillMaxWidth()
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
@@ -132,6 +164,7 @@ fun PlaceChooserContent(
                     pageSize = PagesPerScreen(perScreen),
                     pageSpacing = PAGE_SPACING,
                     verticalAlignment = Alignment.Top,
+                    userScrollEnabled = picked?.option == null,
                     // Outside the pager, so that the next page doesn't show cut in the margin
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -156,7 +189,8 @@ fun PlaceChooserContent(
                         pages[index],
                         heading,
                         icons = icons,
-                        onPick = onPick,
+                        picked = picked,
+                        onPick = pick,
                         modifier = Modifier.onSizeChanged { pageHeights[index] = it.height }
                     )
                 }
@@ -236,10 +270,11 @@ private fun PageContent(
     page: ShownPage,
     heading: String?,
     icons: Map<String, ShortcutIcon>,
-    onPick: (Destination) -> Unit,
+    picked: PickedCard?,
+    onPick: (Destination, PlaceOptionPosition) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier = modifier.fillMaxWidth()) {
+    LazyColumn(modifier = modifier.fillMaxWidth(), userScrollEnabled = picked?.option == null) {
         if (heading != null) {
             item { GroupTitle(heading, MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp)) }
         }
@@ -261,7 +296,7 @@ private fun PageContent(
             if (section.title.isNotBlank()) {
                 item { GroupTitle(section.title, MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = if (index > 0) 0.dp else 4.dp)) }
             }
-            items(section.places) { place -> PlaceOption(place, icons[place.url], section, onClick = { onPick(place) }) }
+            items(section.places) { place -> PlaceOption(place, icons[place.url], section, picked, onPick) }
         }
     }
 }
@@ -277,17 +312,34 @@ private fun GroupTitle(text: String, style: TextStyle, modifier: Modifier = Modi
     )
 }
 
-/** Like the navigation app chooser's buttons. [icon]: the place's own; without one, it has that of its [section]. */
+/**
+ * Like the navigation app chooser's buttons. [icon]: the place's own; without one, it has that of its
+ * [section]. The one [picked] has the color of the default navigation app.
+ */
 @Composable
-private fun PlaceOption(place: Destination, icon: ShortcutIcon?, section: ShownSection, onClick: () -> Unit) {
+private fun PlaceOption(
+    place: Destination,
+    icon: ShortcutIcon?,
+    section: ShownSection,
+    picked: PickedCard?,
+    onPick: (Destination, PlaceOptionPosition) -> Unit,
+) {
+    val position = remember { PlaceOptionPosition() }
+    val highlight = if (picked?.option === position) picked.highlightProgress else 0f
+    val colors = MaterialTheme.colorScheme
     Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 4.dp),
+        onClick = { onPick(place, position) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(position.bringIntoView)
+            .heightIn(min = 64.dp)
+            .padding(vertical = 4.dp)
+            .onPlaced { position.coordinates = it },
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = lerp(colors.surfaceVariant.copy(alpha = 0.5f), colors.primaryContainer, highlight),
+            contentColor = lerp(colors.onSurface, colors.onPrimaryContainer, highlight),
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(PLACE_OPTION_CORNER)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PlaceIcon(icon, fallback = sourceIcon(section.source), fallbackColor = section.iconColor, fallbackSize = 28.dp)

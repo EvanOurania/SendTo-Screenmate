@@ -24,4 +24,9 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+
+    <!-- ChooserOverlay's window: fades in, and closes at once -->
+    <style name="Animation.Receiver.Chooser" parent="">
+        <item name="android:windowEnterAnimation">@anim/chooser_fade_in</item>
+    </style>
 </resources>

@@ -114,7 +114,9 @@ class DestinationStatsRepository(private val context: Context) {
     }
 
     /** Before the stats are first used: from the history and the favorites there are already. */
-    suspend fun ensureSeeded() = edit { it }
+    suspend fun ensureSeeded() {
+        if (context.statsDataStore.data.first()[SEEDED_KEY] != true) edit { it }
+    }
 
     private suspend fun edit(transform: (List<DestinationStat>) -> List<DestinationStat>) {
         context.statsDataStore.edit { preferences ->

@@ -10,12 +10,14 @@ import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Chooser and auto-open settings that apply to a location link. */
 data class AutoOpenSettings(
@@ -24,7 +26,10 @@ data class AutoOpenSettings(
     val chooserApps: Set<String>,
     /** For a route with several stops, Waze goes to the first one instead of the destination. */
     val wazeRouteFirstStop: Boolean,
-)
+) {
+    /** The app set to open by itself does so at once, without the chooser. */
+    val opensAtOnce: Boolean get() = delaySeconds == 0 && preferredApp != ReceiverRepository.APP_NONE
+}
 
 /** An installed app, besides Google Maps and Waze, that can open locations. */
 class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
@@ -34,6 +39,7 @@ class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
  * [context] may be the application context: activities are started as new tasks.
  * Each opening is counted for the shortcuts (see [DestinationStatsRepository]); [fromReceived]: the link
  * has just arrived, and was counted as received. [navigator]: a shortcut's own settings, instead of the app's.
+ * [reportsOpening]: for [awaitOpened].
  */
 class NavigatorLauncher(
     private val context: Context,
@@ -42,10 +48,14 @@ class NavigatorLauncher(
     scope: CoroutineScope,
     private val fromReceived: Boolean = false,
     private val navigator: NavigatorSettings? = null,
+    private val reportsOpening: Boolean = false,
 ) {
     // Expanded in the background right away (a short link needs the network), so the navigator
     // opens without delay when the countdown ends or it's tapped
     private val fullUrl: Deferred<String> = scope.async { MapsUtils.expandShortLink(url) }
+
+    /** Completes when the app that was started is on the screen; null if none was. */
+    private var opening: Deferred<Unit>? = null
 
     fun isInstalled(packageName: String): Boolean = try {
         context.packageManager.getPackageInfo(packageName, 0)
@@ -97,6 +107,24 @@ class NavigatorLauncher(
         recordOpen()
     }
 
+    /**
+     * Waits until the app that was started, if any, is on the screen, perhaps still with its splash screen
+     * (see [AppOpeningListener]). Not longer than [OPENING_TIMEOUT_MS]: now and then Android doesn't tell.
+     */
+    suspend fun awaitOpened() {
+        withTimeoutOrNull(OPENING_TIMEOUT_MS) { opening?.await() }
+    }
+
+    private fun start(intent: Intent) {
+        if (reportsOpening) {
+            val shown = CompletableDeferred<Unit>()
+            context.startActivity(intent, AppOpeningListener { shown.complete(Unit) }.options(context))
+            opening = shown
+        } else {
+            context.startActivity(intent)
+        }
+    }
+
     // After the app is started, so that it opens without waiting for this
     private suspend fun recordOpen() = DestinationStatsRepository(context).recordOpen(url, title, fromReceived)
 
@@ -109,7 +137,7 @@ class NavigatorLauncher(
             setPackage(packageName)
         }
         try {
-            context.startActivity(intent)
+            start(intent)
         } catch (_: Exception) {
             Toast.makeText(context, R.string.error_opening_link, Toast.LENGTH_SHORT).show()
         }
@@ -130,7 +158,7 @@ class NavigatorLauncher(
             setPackage(packageName)
         }
         try {
-            context.startActivity(intent)
+            start(intent)
         } catch (_: Exception) {
             if (packageName != null) {
                 openWithPackage(uri, null) // App not installed: let Android pick one
@@ -143,6 +171,8 @@ class NavigatorLauncher(
     companion object {
         const val MAPS_PACKAGE = "com.google.android.apps.maps"
         const val WAZE_PACKAGE = "com.waze"
+
+        private const val OPENING_TIMEOUT_MS = 3000L
 
         const val GEO_SAMPLE_LINK = "geo:0,0"
         // The two forms Google Maps short links expand to

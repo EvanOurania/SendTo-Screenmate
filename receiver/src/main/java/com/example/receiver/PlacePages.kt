@@ -2,7 +2,10 @@ package com.example.receiver
 
 import android.content.Context
 import androidx.annotation.StringRes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -131,15 +134,19 @@ data class PlaceSources(
     val icons: Map<String, ShortcutIcon> get() = favorites.customIcons()
 
     companion object {
-        suspend fun load(context: Context): PlaceSources {
-            val favorites = FavoritesRepository(context)
-            val stats = DestinationStatsRepository(context)
-            stats.ensureSeeded()
-            return PlaceSources(
-                favorites = sortFavorites(favorites.favorites.first(), favorites.sort.first()),
-                history = HistoryRepository(context).historyItems.first(),
-                stats = stats.stats.first(),
-            )
+        /** All at the same time and off the main thread: a shortcut's window waits for them to show up. */
+        suspend fun load(context: Context): PlaceSources = withContext(Dispatchers.Default) {
+            val favorites = async {
+                val repository = FavoritesRepository(context)
+                sortFavorites(repository.favorites.first(), repository.sort.first())
+            }
+            val history = async { HistoryRepository(context).historyItems.first() }
+            val stats = async {
+                val repository = DestinationStatsRepository(context)
+                repository.ensureSeeded()
+                repository.stats.first()
+            }
+            PlaceSources(favorites.await(), history.await(), stats.await())
         }
     }
 }

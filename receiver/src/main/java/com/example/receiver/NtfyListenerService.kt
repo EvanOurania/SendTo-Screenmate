@@ -117,6 +117,11 @@ class NtfyListenerService : Service() {
         startForeground(NOTIFICATION_ID, createNotification(getString(R.string.notification_start)))
         observeConnectionSettings()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
+        serviceScope.launch(Dispatchers.Main) {
+            // Not while the device is still busy starting up
+            delay(WARM_UP_DELAY_MS)
+            ChooserOverlay.warmUp(this@NtfyListenerService)
+        }
     }
 
     /**
@@ -650,6 +655,7 @@ class NtfyListenerService : Service() {
         const val ACTION_RESTART = "RESTART_SERVICE"
 
         private const val SETTINGS_CHANGE_DEBOUNCE_MS = 1500L
+        private const val WARM_UP_DELAY_MS = 10_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 24 * 60 * 60 * 1000L
         private const val WAKE_LOCK_RENEW_INTERVAL_MS = 12 * 60 * 60 * 1000L
         private const val BURST_DEBOUNCE_MS = 500L

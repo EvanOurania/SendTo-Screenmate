@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,7 +43,8 @@ import kotlinx.coroutines.launch
 /**
  * The navigation app chooser: a card over a transparent background, drawn in a single window (no
  * separate dialog window). Tapping outside the card closes it. Shown by [ChooserOverlay] and
- * [ChooserActivity].
+ * [ChooserActivity], and by [PlaceChooser] with [bottomSpace] left free for the place's card. [fadesIn]:
+ * false if its window does already. [onOpened]: instead of [onClose], once the location was opened or copied.
  */
 @Composable
 fun ChooserContent(
@@ -51,6 +53,9 @@ fun ChooserContent(
     settings: AutoOpenSettings,
     launcher: NavigatorLauncher,
     onClose: () -> Unit,
+    fadesIn: Boolean = true,
+    bottomSpace: Dp = 0.dp,
+    onOpened: () -> Unit = onClose,
 ) {
     val preferredApp = settings.preferredApp
     var timeLeft by remember { mutableIntStateOf(settings.delaySeconds) }
@@ -60,8 +65,8 @@ fun ChooserContent(
     val hasCountdown = remember { isAutoOpenEnabled }
 
     // The card fades in when the chooser opens
-    val cardAlpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { cardAlpha.animateTo(1f, tween(durationMillis = 400)) }
+    val cardAlpha = remember { Animatable(if (fadesIn) 0f else 1f) }
+    if (fadesIn) LaunchedEffect(Unit) { cardAlpha.animateTo(1f, tween(durationMillis = 200)) }
 
     // The apps chosen in the settings, all known before the chooser shows up so that no button
     // moves under the finger. The one that opens by itself comes first, and is always shown.
@@ -99,7 +104,7 @@ fun ChooserContent(
         }
         if (isAutoOpenEnabled) {
             launcher.open(preferredApp)
-            onClose()
+            onOpened()
         }
     }
 
@@ -107,7 +112,7 @@ fun ChooserContent(
         isAutoOpenEnabled = false
         scope.launch {
             open()
-            onClose()
+            onOpened()
         }
     }
 
@@ -128,7 +133,8 @@ fun ChooserContent(
                 onClick = onClose,
             )
             .safeDrawingPadding()
-            .padding(24.dp),
+            .padding(24.dp)
+            .padding(bottom = bottomSpace),
         contentAlignment = Alignment.Center,
     ) {
         // A Surface takes the touches on it, so tapping the card doesn't close the chooser
