@@ -10,6 +10,15 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
+/** Why Waze may not go where the link says (see [MapsUtils.getWazeWarning]). */
+enum class WazeWarning {
+    /** Nothing to search for, e.g. a short link that couldn't be expanded: Waze opens, but doesn't navigate. */
+    NO_DESTINATION,
+
+    /** Only a name, no address: Waze may find another place with the same name. */
+    NAME_ONLY,
+}
+
 object MapsUtils {
     // --- Google Maps Patterns ---
     private val GOOGLE_PRECISE_LAT = Regex("!3d([-+]?\\d+\\.\\d+)")
@@ -86,10 +95,25 @@ object MapsUtils {
      * the destination when it contains coordinates, a route or the place's address, otherwise the original
      * link is used.
      */
-    fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String {
+    fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String =
+        getWazeUri(linkForWaze(url, fullUrl), title, firstStop, navigate)
+
+    private fun linkForWaze(url: String, fullUrl: String): String {
         val isUsable = fullUrl != url &&
             (extractRouteStop(fullUrl) != null || extractCoordinates(fullUrl) != null || extractPlaceText(fullUrl) != null)
-        return getWazeUri(if (isUsable) fullUrl else url, title, firstStop, navigate)
+        return if (isUsable) fullUrl else url
+    }
+
+    /** What to tell the user when Waze opens what [getWazeUri] gives for the same link; null if nothing. */
+    fun getWazeWarning(url: String, fullUrl: String, title: String, firstStop: Boolean = false): WazeWarning? {
+        val link = linkForWaze(url, fullUrl)
+        // The text of a geo: link was typed by the user, who knows what's in it
+        if (link.startsWith("geo:", ignoreCase = true)) return null
+        val stop = extractRouteStop(link, firstStop)
+        if (stop == null && (extractCoordinates(link) ?: extractCoordinatesFromTitle(title)) != null) return null
+        val text = stop ?: extractPlaceText(link) ?: return WazeWarning.NO_DESTINATION
+        // Google Maps writes "name, address", with commas in the address too
+        return if (',' in text) null else WazeWarning.NAME_ONLY
     }
 
     /**

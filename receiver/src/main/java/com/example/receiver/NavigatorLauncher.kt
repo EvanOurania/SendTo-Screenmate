@@ -39,7 +39,7 @@ class OtherApp(val packageName: String, val label: String, val icon: Bitmap)
  * [context] may be the application context: activities are started as new tasks.
  * Each opening is counted for the shortcuts (see [DestinationStatsRepository]); [fromReceived]: the link
  * has just arrived, and was counted as received. [navigator]: a shortcut's own settings, instead of the app's.
- * [reportsOpening]: for [awaitOpened].
+ * [reportsOpening]: for [awaitOpened], and then [showWarning].
  */
 class NavigatorLauncher(
     private val context: Context,
@@ -56,6 +56,9 @@ class NavigatorLauncher(
 
     /** Completes when the app that was started is on the screen; null if none was. */
     private var opening: Deferred<Unit>? = null
+
+    /** For [showWarning]. */
+    private var warning: WazeWarning? = null
 
     fun isInstalled(packageName: String): Boolean = try {
         context.packageManager.getPackageInfo(packageName, 0)
@@ -89,7 +92,29 @@ class NavigatorLauncher(
         val settings = navigator ?: ReceiverRepository(context).navigatorSettings.first()
         val uri = MapsUtils.getWazeUri(url, fullUrl.await(), title, settings.wazeRouteFirstStop, settings.wazeStartNavigation)
         openWithPackage(uri, WAZE_PACKAGE)
+        warning = MapsUtils.getWazeWarning(url, fullUrl.await(), title, settings.wazeRouteFirstStop)
+        if (!reportsOpening) showWarning()
         recordOpen()
+    }
+
+    /**
+     * Tells the user if Waze may not go where the link says: Waze itself says nothing, it stays on the map
+     * or goes to the place it found. Called from outside with [reportsOpening], when nothing is over Waze
+     * anymore; otherwise it's shown as Waze opens. It stays until the user taps OK, but only with the
+     * permission to draw over Waze.
+     */
+    fun showWarning() {
+        val text = when (warning) {
+            WazeWarning.NO_DESTINATION -> R.string.waze_no_destination
+            WazeWarning.NAME_ONLY -> R.string.waze_name_only
+            null -> return
+        }
+        warning = null
+        if (ChooserOverlay.canShow(context)) {
+            ChooserOverlay.showWarning(context, title, context.getString(text))
+        } else {
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        }
     }
 
     /**
@@ -116,6 +141,8 @@ class NavigatorLauncher(
     }
 
     private fun start(intent: Intent) {
+        // It was about the place opened before
+        ChooserOverlay.dismissWarning()
         if (reportsOpening) {
             val shown = CompletableDeferred<Unit>()
             context.startActivity(intent, AppOpeningListener { shown.complete(Unit) }.options(context))

@@ -223,6 +223,32 @@ class MapsUtilsTest {
     }
 
     @Test
+    fun testWazeWarning() {
+        // Nothing to say: an address, coordinates, a route
+        assertEquals(null, MapsUtils.getWazeWarning(shortPlaceUrl, fullPlaceUrl, "Café Heinemann"))
+        assertEquals(null, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", newerFullPlaceUrl, "Colosseo"))
+        val pin = "https://www.google.com/maps/search/39.920439,+116.331538?entry=tts"
+        assertEquals(null, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", pin, "Dropped pin"))
+        val route = "https://www.google.com/maps/dir/?api=1&origin=Roma&waypoints=Firenze&destination=45.4642,9.19"
+        assertEquals(null, MapsUtils.getWazeWarning(route, route, ""))
+        // Its first stop, instead, has only a name
+        assertEquals(WazeWarning.NAME_ONLY, MapsUtils.getWazeWarning(route, route, "", firstStop = true))
+
+        val nameOnly = "https://www.google.com/maps/place/Bar+Sport/data=!4m2!3m1!1s0x132f61b6532013ad:0x28f1c82e908503c4"
+        assertEquals(WazeWarning.NAME_ONLY, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", nameOnly, "Bar Sport"))
+
+        // Not expanded: Google didn't answer, or the link doesn't exist anymore
+        assertEquals(WazeWarning.NO_DESTINATION, MapsUtils.getWazeWarning(shortPlaceUrl, shortPlaceUrl, "Café Heinemann"))
+        // Unless the title has the coordinates, as for a dropped pin
+        val pinTitle = "41°53'24.8\"N 12°29'32.2\"E"
+        assertEquals(null, MapsUtils.getWazeWarning(shortPlaceUrl, shortPlaceUrl, pinTitle))
+
+        // Typed by the user
+        val typed = "geo:0,0?q=Colosseo"
+        assertEquals(null, MapsUtils.getWazeWarning(typed, typed, "Colosseo"))
+    }
+
+    @Test
     fun testExtractPlaceText() {
         assertEquals("Colosseo, Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractPlaceText(newerFullPlaceUrl))
         // The house number's "/" is part of the address

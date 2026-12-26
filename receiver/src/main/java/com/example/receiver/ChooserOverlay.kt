@@ -51,6 +51,10 @@ object ChooserOverlay {
     @SuppressLint("StaticFieldLeak") // Holds only the application context, and only while shown
     private var current: OverlayWindow? = null
 
+    /** See [showWarning]. */
+    @SuppressLint("StaticFieldLeak") // As above
+    private var warning: OverlayWindow? = null
+
     /** A window was opened already, in this process. */
     private var isWarm = false
 
@@ -136,6 +140,23 @@ object ChooserOverlay {
         current = null
     }
 
+    /**
+     * Shows a [text] about the place [title] until OK is tapped, or another place opens. It's as big as
+     * its card, and the apps around it can still be used, e.g. to check the destination.
+     */
+    fun showWarning(context: Context, title: String, text: String) {
+        dismissWarning()
+        val window = OverlayWindow(context.applicationContext, shortcutId = null, isWarning = true)
+        warning = window
+        window.start()
+        window.show { WarningContent(title, text, onOk = window::close) }
+    }
+
+    fun dismissWarning() {
+        warning?.remove()
+        warning = null
+    }
+
     /** Waits until the window being opened, if any, is on screen or closed. */
     suspend fun awaitDrawn() {
         current?.drawn?.join()
@@ -180,6 +201,7 @@ object ChooserOverlay {
 
     private fun onClosed(window: OverlayWindow) {
         if (current === window) dismiss()
+        if (warning === window) dismissWarning()
     }
 
     /** One window over the other apps. It provides the lifecycle that an activity would give to its Compose UI. */
@@ -187,6 +209,8 @@ object ChooserOverlay {
         private val context: Context,
         /** The shortcut that opened it, if any. */
         val shortcutId: String?,
+        /** See [showWarning]: the others cover the whole screen, and close when something else is tapped. */
+        private val isWarning: Boolean = false,
     ) : LifecycleOwner, SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateController = SavedStateRegistryController.create(this)
@@ -285,19 +309,24 @@ object ChooserOverlay {
         }
 
         private fun layoutParams(isWarmUp: Boolean) = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            if (isWarning) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+            if (isWarning) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
                 @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             },
-            // Focusable, so it gets the Back button
-            if (isWarmUp) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
+            when {
+                isWarmUp -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                // The keys, and the touches around it, go to the other windows
+                isWarning -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                // Focusable, so it gets the Back button
+                else -> 0
+            },
             PixelFormat.TRANSLUCENT,
         ).apply {
-            title = "ScreenMate chooser"
+            title = if (isWarning) "ScreenMate warning" else "ScreenMate chooser"
             // Run by Android once the window is drawn: it stays smooth however long that takes
             windowAnimations = R.style.Animation_Receiver_Chooser
         }
