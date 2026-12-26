@@ -1,7 +1,8 @@
 name: Build
 
 # Every push and pull request: unit tests and lint.
-# Every tag starting with "v" (e.g. v1.2.0): also signed release APKs, published as a GitHub release.
+# Every tag starting with "v" (e.g. v1.2.0): also signed release APKs and their baseline profiles,
+# published as a GitHub release.
 on:
   push:
     branches: [main]
@@ -50,12 +51,23 @@ jobs:
         run: |
           ./gradlew assembleRelease
           mkdir -p dist
-          cp receiver/build/outputs/apk/release/receiver-release.apk "dist/ScreenMate-Receiver-$GITHUB_REF_NAME.apk"
-          cp sender/build/outputs/apk/release/sender-release.apk "dist/SendTo-ScreenMate-$GITHUB_REF_NAME.apk"
+          publish() {
+            local outputs="$1/build/outputs/apk/release" name="dist/$2-$GITHUB_REF_NAME" api profile
+            cp "$outputs/$1-release.apk" "$name.apk"
+            # There's a baseline profile (.dm) for each format, from the Android version (API level) in
+            # its name on. The in-app updater picks one by that name.
+            jq -r '.baselineProfiles[] | "\(.minApi) \(.baselineProfiles[])"' "$outputs/output-metadata.json" |
+              while read -r api profile; do cp "$outputs/$profile" "$name-api$api.dm"; done
+          }
+          publish receiver ScreenMate-Receiver
+          publish sender SendTo-ScreenMate
 
       - name: Publish the GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/*.dm
+          fail_on_unmatched_files: true
           generate_release_notes: true

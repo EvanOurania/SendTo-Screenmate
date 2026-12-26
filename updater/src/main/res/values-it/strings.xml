@@ -14,6 +14,8 @@
     <string name="update_downloading_title">Scaricamento in corso…</string>
     <string name="update_download_progress">%1$s di %2$s</string>
     <string name="update_download_speed">%1$s/s</string>
+    <string name="update_installing_title">Installazione in corso…</string>
+    <string name="update_installing_message">Alla fine Android chiude l\'app: riaprila.</string>
     <string name="update_permission_required_title">Serve un permesso</string>
     <string name="update_permission_required_message">Per installare gli aggiornamenti, consenti a questa app di installare app sconosciute nelle impostazioni di Android. Poi torna qui.</string>
     <string name="update_open_settings">Apri impostazioni</string>

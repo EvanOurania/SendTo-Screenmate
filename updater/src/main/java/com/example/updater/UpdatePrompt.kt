@@ -52,7 +52,11 @@ fun UpdatePrompt() {
     LaunchedEffect(state) {
         // Android doesn't let an app in the background open the installer: if the user left during the
         // download, it opens when they come back
-        if (state is UpdateState.Downloaded) lifecycle.withResumed { viewModel.install(state.file) }
+        when (state) {
+            is UpdateState.Downloaded -> lifecycle.withResumed { viewModel.install(state) }
+            is UpdateState.ToConfirm -> lifecycle.withResumed { viewModel.confirmInstall(context, state.question) }
+            else -> {}
+        }
     }
 
     when (state) {
@@ -75,6 +79,21 @@ fun UpdatePrompt() {
             }
         )
         UpdateState.Downloading -> DownloadDialog(viewModel)
+        is UpdateState.ToConfirm, UpdateState.Installing -> AlertDialog(
+            onDismissRequest = {},
+            // As for the download
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            title = { Text(stringResource(R.string.update_installing_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.update_installing_message))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::cancelInstall) { Text(stringResource(R.string.update_cancel)) }
+            }
+        )
         is UpdateState.UpToDate -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
             title = { Text(stringResource(R.string.update_up_to_date_title)) },

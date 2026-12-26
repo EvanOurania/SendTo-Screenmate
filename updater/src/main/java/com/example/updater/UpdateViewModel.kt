@@ -15,14 +15,17 @@
  * limitations under the License.
  *
  * Changes for SendTo ScreenMate: the flow of org.microg.gms.ui.updater.AppUpdater (check, ask, get the
- * permission, download, install) as a view model, for the Compose dialogs in UpdatePrompt.
+ * permission, download, install) as a view model, for the Compose dialogs in UpdatePrompt. The baseline
+ * profile is downloaded and installed with the APK.
  */
 
 package com.example.updater
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -33,6 +36,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -45,7 +50,11 @@ internal sealed interface UpdateState {
     data class Available(val update: UpdateInfo) : UpdateState
     data class PermissionRequired(val update: UpdateInfo) : UpdateState
     data object Downloading : UpdateState
-    data class Downloaded(val file: File) : UpdateState
+    /** Without a [profile], Android's own installer takes the [apk]. */
+    data class Downloaded(val apk: File, val profile: File?) : UpdateState
+    /** Android has the update and its profile, and [question] opens the dialog where the user confirms. */
+    data class ToConfirm(val question: Intent) : UpdateState
+    data object Installing : UpdateState
     data class Failed(@param:StringRes val message: Int) : UpdateState
 }
 
@@ -66,6 +75,7 @@ internal class UpdateViewModel(
 
     private val preferences = application.getSharedPreferences("updater", Context.MODE_PRIVATE)
     private var download: Download? = null
+    private var installation: Job? = null
 
     private class Download {
         @Volatile var isCancelled = false
@@ -154,18 +164,20 @@ internal class UpdateViewModel(
         val meter = DownloadProgressMeter(update.assetSize) { progress = it }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val file = AppUpdater.downloadUrlCancellable(
-                    update.assetUrl,
-                    AppUpdater.downloadFile(application),
-                    { current.isCancelled },
-                    { current.connection = it },
-                    meter::onProgress,
-                )
+                fun get(url: String, target: File, onProgress: ((Long, Long) -> Unit)? = null) =
+                    AppUpdater.downloadUrlCancellable(
+                        url, target, { current.isCancelled }, { current.connection = it }, onProgress
+                    )
+
+                val apk = get(update.assetUrl, AppUpdater.downloadFile(application), meter::onProgress)
                 when {
-                    file == null -> UpdateState.Failed(R.string.update_download_failed)
-                    !AppUpdater.checkSignaturesMatch(application, file) ->
+                    apk == null -> UpdateState.Failed(R.string.update_download_failed)
+                    !AppUpdater.checkSignaturesMatch(application, apk) ->
                         UpdateState.Failed(R.string.update_signature_mismatch)
-                    else -> UpdateState.Downloaded(file)
+                    // The update can do without the profile, if its download fails
+                    else -> UpdateState.Downloaded(
+                        apk, update.profileUrl?.let { get(it, AppUpdater.profileFile(application)) }
+                    )
                 }
             }
             if (!current.isCancelled) state = result
@@ -183,12 +195,52 @@ internal class UpdateViewModel(
         download = null
     }
 
-    fun install(file: File) {
-        state = if (AppUpdater.launchInstaller(getApplication(), file)) {
-            UpdateState.Idle
-        } else {
-            UpdateState.Failed(R.string.update_installer_failed)
+    fun install(update: UpdateState.Downloaded) {
+        if (update.profile == null) {
+            state = if (AppUpdater.launchInstaller(getApplication(), update.apk)) {
+                UpdateState.Idle
+            } else {
+                UpdateState.Failed(R.string.update_installer_failed)
+            }
+            return
         }
+        state = UpdateState.Installing
+        installation = viewModelScope.launch {
+            UpdateInstaller.install(getApplication(), update.apk, update.profile)
+                .catch {
+                    Log.w(TAG, "Could not install with the profile", it)
+                    emit(InstallStatus.Refused)
+                }
+                .collect { status ->
+                    state = when (status) {
+                        is InstallStatus.ToConfirm -> UpdateState.ToConfirm(status.question)
+                        InstallStatus.Installed, InstallStatus.Cancelled -> UpdateState.Idle
+                        // Tries again without the profile. If the problem is another one, Android's own
+                        // installer tells the user.
+                        InstallStatus.Refused -> update.copy(profile = null)
+                    }
+                }
+        }
+    }
+
+    /** [context] is the activity, so that Android's dialog is still there if the user leaves the app and comes back. */
+    fun confirmInstall(context: Context, question: Intent) {
+        state = UpdateState.Installing
+        try {
+            context.startActivity(question)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not ask to confirm the update", e)
+            cancelInstall()
+            state = UpdateState.Downloaded(AppUpdater.downloadFile(getApplication()), profile = null)
+        }
+    }
+
+    /** Has no effect on an update that the user already confirmed: Android goes on with it. */
+    fun cancelInstall() {
+        installation?.cancel()
+        installation = null
+        viewModelScope.launch(Dispatchers.IO) { UpdateInstaller.abandonSessions(getApplication()) }
+        dismiss()
     }
 
     override fun onCleared() = stopDownload()
@@ -199,5 +251,6 @@ internal class UpdateViewModel(
         const val LAST_CHECK = "last_check"
         const val IGNORED_VERSION = "ignored_version"
         const val PENDING_UPDATE = "pending_update"
+        const val TAG = "UpdateViewModel"
     }
 }

@@ -18,6 +18,7 @@
  * Changes for SendTo ScreenMate: taken from org.microg.gms.ui.updater.AppUpdater. The latest release
  * is read from this project's GitHub releases, and the APK is picked by the app's name. The state and
  * the dialogs moved to UpdateViewModel and UpdatePrompt (Compose). A download cut short is discarded.
+ * The release can also have the app's baseline profile, installed by UpdateInstaller.
  * Left out: pre-releases, variants of the APK, release notes and the daily check in the background.
  */
 
@@ -41,13 +42,15 @@ internal data class UpdateInfo(
     val version: String,
     val assetUrl: String,
     val assetSize: Long,
+    /** The app's baseline profile for this version of Android (see [UpdateInstaller]), if there's one. */
+    val profileUrl: String?,
     /** The release's page on GitHub, which says what's new. */
     val pageUrl: String,
 ) : Serializable // Kept while the user grants the permission to install (UpdateViewModel)
 
 /**
  * In-app updater: checks GitHub for the latest release, downloads its APK and opens it with the
- * system package installer.
+ * system package installer. [UpdateInstaller] installs it instead when the release has its profile.
  */
 internal object AppUpdater {
 
@@ -60,9 +63,11 @@ internal object AppUpdater {
 
     private const val DOWNLOAD_DIR = "updater" // As in res/xml/updater_file_paths.xml
     private const val DOWNLOAD_FILE = "update.apk"
+    private const val PROFILE_FILE = "update.dm"
     private const val USER_AGENT = "SendTo-ScreenMate-Updater"
     private const val TIMEOUT_MS = 15000
     private const val TAG = "AppUpdater"
+    private val PROFILE_NAME = Regex("-api(\\d+)\\.dm$")
 
     /**
      * Fetches the latest release from GitHub. Returns null on failure. Tries twice: when the network has
@@ -72,21 +77,24 @@ internal object AppUpdater {
         (httpGet(RELEASE_JSON_URL) ?: httpGet(RELEASE_JSON_URL))?.let { parseRelease(it, assetPrefix) }
 
     /**
-     * Both apps are in the same release: [assetPrefix] is what the name of this app's APK starts with
+     * Both apps are in the same release: [assetPrefix] is what the names of this app's files start with
      * (see .github/workflows/build.yml).
      */
-    fun parseRelease(json: String, assetPrefix: String): UpdateInfo? {
+    fun parseRelease(json: String, assetPrefix: String, sdk: Int = Build.VERSION.SDK_INT): UpdateInfo? {
         return try {
             val root = JSONObject(json)
-            val assets = root.getJSONArray("assets")
-            val asset = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull {
-                val name = it.getString("name")
-                name.startsWith(assetPrefix) && name.endsWith(".apk")
-            } ?: return null
+            val assets = root.getJSONArray("assets").let { all -> (0 until all.length()).map { all.getJSONObject(it) } }
+                .filter { it.getString("name").startsWith(assetPrefix) }
+            val asset = assets.firstOrNull { it.getString("name").endsWith(".apk") } ?: return null
+            val profile = assets
+                .mapNotNull { file -> profileApi(file.getString("name"))?.let { api -> api to file } }
+                .filter { (api) -> api <= sdk }
+                .maxByOrNull { (api) -> api }?.second
             UpdateInfo(
                 version = normalizeVersion(root.getString("tag_name")),
                 assetUrl = asset.getString("browser_download_url"),
                 assetSize = asset.optLong("size"),
+                profileUrl = profile?.getString("browser_download_url"),
                 pageUrl = root.getString("html_url"),
             )
         } catch (e: Exception) {
@@ -95,7 +103,11 @@ internal object AppUpdater {
         }
     }
 
+    /** "…-api31.dm" is the profile for Android 12 (API 31) and later, up to the API level of the next one. */
+    private fun profileApi(name: String): Int? = PROFILE_NAME.find(name)?.groupValues?.get(1)?.toIntOrNull()
+
     fun downloadFile(context: Context): File = File(context.cacheDir, "$DOWNLOAD_DIR/$DOWNLOAD_FILE")
+    fun profileFile(context: Context): File = File(context.cacheDir, "$DOWNLOAD_DIR/$PROFILE_FILE")
 
     /** Hands [file] to the system installer. Returns whether it opened. */
     fun launchInstaller(context: Context, file: File): Boolean {

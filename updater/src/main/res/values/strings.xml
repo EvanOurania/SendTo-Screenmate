@@ -17,6 +17,8 @@
     <string name="update_downloading_title">Downloading update…</string>
     <string name="update_download_progress">%1$s of %2$s</string>
     <string name="update_download_speed">%1$s/s</string>
+    <string name="update_installing_title">Installing update…</string>
+    <string name="update_installing_message">When it\'s done, Android closes the app: open it again.</string>
     <string name="update_permission_required_title">Permission required</string>
     <string name="update_permission_required_message">To install updates, allow this app to install unknown apps in Android\'s settings, then come back here.</string>
     <string name="update_open_settings">Open settings</string>

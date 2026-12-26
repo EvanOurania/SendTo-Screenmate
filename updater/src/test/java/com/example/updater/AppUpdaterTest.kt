@@ -108,6 +108,19 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun picksTheProfileForTheVersionOfAndroid() {
+        fun profile(assetPrefix: String, sdk: Int) = AppUpdater.parseRelease(RELEASE, assetPrefix, sdk)!!.profileUrl
+
+        assertEquals("https://example.com/receiver-31.dm", profile("ScreenMate-Receiver-", 34))
+        assertEquals("https://example.com/receiver-31.dm", profile("ScreenMate-Receiver-", 31))
+        assertEquals("https://example.com/receiver-28.dm", profile("ScreenMate-Receiver-", 30))
+        assertEquals("https://example.com/receiver-28.dm", profile("ScreenMate-Receiver-", 28))
+        assertNull(profile("ScreenMate-Receiver-", 27))
+        // A release up to v1.6.0 has the APKs alone
+        assertNull(profile("SendTo-ScreenMate-", 34))
+    }
+
+    @Test
     fun ignoresAReleaseWithoutTheAppOrThatCantBeRead() {
         assertNull(AppUpdater.parseRelease(RELEASE, "Something-Else-"))
         assertNull(AppUpdater.parseRelease("""{"message": "API rate limit exceeded"}""", "SendTo-ScreenMate-"))
@@ -153,6 +166,8 @@ class AppUpdaterTest {
             "html_url": "https://example.com/v1.5.0",
             "assets": [
                 {"name": "ScreenMate-Receiver-v1.5.0.apk.sha256", "size": 64, "browser_download_url": "https://example.com/hash"},
+                {"name": "ScreenMate-Receiver-v1.5.0-api28.dm", "size": 5998, "browser_download_url": "https://example.com/receiver-28.dm"},
+                {"name": "ScreenMate-Receiver-v1.5.0-api31.dm", "size": 6036, "browser_download_url": "https://example.com/receiver-31.dm"},
                 {"name": "ScreenMate-Receiver-v1.5.0.apk", "size": 2652362, "browser_download_url": "https://example.com/receiver.apk"},
                 {"name": "SendTo-ScreenMate-v1.5.0.apk", "size": 9890220, "browser_download_url": "https://example.com/sender.apk"}
             ]
