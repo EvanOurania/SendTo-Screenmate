@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.receiver.ui.theme.ReceiverTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * The navigation chooser as an activity, when the "Display over other apps" permission is missing.
@@ -62,7 +63,24 @@ class ChooserActivity : ComponentActivity() {
 
     /** A shortcut on the Home screen was tapped. */
     private fun openShortcut(id: String) {
-        lifecycleScope.launch { openShortcut(ShortcutsRepository(this@ChooserActivity).get(id)) }
+        // Read at once, so that for a place chooser this activity closes before it's even shown: the apps
+        // below, paused while it's open, go on right away
+        val shortcut = runBlocking { ShortcutsRepository(this@ChooserActivity).get(id) }
+        if (shortcut?.kind == ShortcutKind.CHOOSER && ChooserOverlay.canShow(this)) {
+            ChooserOverlay.showPlaces(this, shortcut)
+            if (NtfyListenerService.status.value == ListenerStatus.Stopped) {
+                // Without the listener, only this activity keeps Android from slowing the app down as one in
+                // the background, until the window is there: it would take twice as long
+                lifecycleScope.launch {
+                    ChooserOverlay.awaitDrawn()
+                    closeInstant()
+                }
+            } else {
+                closeInstant()
+            }
+        } else {
+            lifecycleScope.launch { openShortcut(shortcut) }
+        }
     }
 
     private suspend fun openShortcut(shortcut: HomeShortcut?) {
@@ -82,27 +100,20 @@ class ChooserActivity : ComponentActivity() {
         if (ChooserOverlay.canShow(this)) {
             // Over the Home screen, with this activity closed right away: some launchers (HyperOS) blur
             // and hide the Home screen behind an activity opened from it, even a transparent one
-            ChooserOverlay.showPlaces(this, shortcut, navigator)
+            ChooserOverlay.showPlaces(this, shortcut)
             closeInstant()
             return
         }
         val sources = PlaceSources.load(this)
         val pages = shortcut.shownPages(sources)
-        var picked = false
         enableEdgeToEdge() // Keeps the status bar transparent too
         setContent {
             ReceiverTheme {
-                PlaceChooserContent(
+                PlaceChooser(
                     title = shortcut.label(this),
                     pages = pages,
                     icons = sources.icons,
-                    onPick = { place ->
-                        // Once, also when tapped twice quickly
-                        if (!picked) {
-                            picked = true
-                            lifecycleScope.launch { open(place.url, place.title, navigator) }
-                        }
-                    },
+                    navigatorSettings = { navigator },
                     onClose = ::closeInstant
                 )
             }
@@ -117,7 +128,7 @@ class ChooserActivity : ComponentActivity() {
      */
     private suspend fun open(url: String, title: String, navigator: NavigatorSettings, shortcutId: String? = null) {
         val settings = navigator.forUrl(url)
-        if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
+        if (settings.opensAtOnce) {
             NavigatorLauncher(this, url, title, lifecycleScope, navigator = navigator).open(settings.preferredApp)
             closeInstant()
         } else {
@@ -136,7 +147,7 @@ class ChooserActivity : ComponentActivity() {
         val launcher = NavigatorLauncher(this, url, title, lifecycleScope, options.fromReceived, options.navigator)
         lifecycleScope.launch {
             val settings = NavigatorLauncher.loadSettings(this@ChooserActivity, url, options.navigator)
-            if (settings.delaySeconds == 0 && settings.preferredApp != ReceiverRepository.APP_NONE) {
+            if (settings.opensAtOnce) {
                 launcher.open(settings.preferredApp)
                 closeInstant()
                 return@launch
