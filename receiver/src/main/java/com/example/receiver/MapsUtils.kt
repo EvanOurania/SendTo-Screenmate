@@ -37,6 +37,10 @@ object MapsUtils {
     
     // --- Metadata & Misc ---
     private val PLACE_NAME_REGEX = Regex("/maps/place/([^/]+)")
+    // What a link without coordinates says of its place: maps/place/<name, address>/data=... and
+    // maps.google.com?q=<name, address>&ftid=... (what short links expand to), or a search
+    private val PLACE_TEXT_PATH = Regex("/maps/(?:place|search)/([^/?#]+)")
+    private val PLACE_TEXT_PARAM = Regex("[?&](?:q|query)=([^&#]+)")
     private val DMS_REGEX = Regex("(\\d+)°(\\d+)'([\\d.]+)\"([NS])\\s+(\\d+)°(\\d+)'([\\d.]+)\"([EW])")
     // Whole words only, so that e.g. "Pinerolo" or "Pizzeria Alpina" are not taken for a dropped pin
     private val DROPPED_PIN_TITLE = Regex("\\b(pin|segnaposto|marcador|repère|gesetzte nadel)\\b", RegexOption.IGNORE_CASE)
@@ -79,11 +83,12 @@ object MapsUtils {
 
     /**
      * Like [getWazeUri], for a link and its [fullUrl] (see [expandShortLink]): the full link gives Waze
-     * the exact destination when it contains coordinates or a route, otherwise the original link is used.
+     * the destination when it contains coordinates, a route or the place's address, otherwise the original
+     * link is used.
      */
     fun getWazeUri(url: String, fullUrl: String, title: String, firstStop: Boolean = false, navigate: Boolean = true): String {
         val isUsable = fullUrl != url &&
-            (extractRouteStop(fullUrl) != null || extractCoordinates(fullUrl) != null)
+            (extractRouteStop(fullUrl) != null || extractCoordinates(fullUrl) != null || extractPlaceText(fullUrl) != null)
         return getWazeUri(if (isUsable) fullUrl else url, title, firstStop, navigate)
     }
 
@@ -239,6 +244,17 @@ object MapsUtils {
     }
 
     /**
+     * The name and address of the place in a Google Maps link, as one text to search for. Null for the
+     * other links, and for a short link, which has to be expanded first (see [expandShortLink]).
+     */
+    fun extractPlaceText(url: String): String? {
+        if (!isGoogleMapsLink(url) && !url.contains("//maps.google.")) return null
+        // Found before decoding: an address may contain an encoded "/" or "&"
+        val match = PLACE_TEXT_PATH.find(url) ?: PLACE_TEXT_PARAM.find(url) ?: return null
+        return decode(match.groupValues[1]).trim().ifEmpty { null }
+    }
+
+    /**
      * Whether a shared title is Google Maps' generic name for a dropped pin rather than a real place name.
      */
     fun isDroppedPinTitle(title: String): Boolean = DROPPED_PIN_TITLE.containsMatchIn(title)
@@ -292,8 +308,9 @@ object MapsUtils {
                 "waze://?ll=$coords$navigateParam"
             }
         } else {
-            // The address of a geo: link (e.g. the Sender's "Send Address"), not the whole link
-            val query = if (url.startsWith("geo:", ignoreCase = true)) getTextToCopy(url) else url
+            // The address in the link, not the whole link: Waze opens neither Google Maps links nor
+            // geo: ones (e.g. the Sender's "Send Address") when it searches
+            val query = if (url.startsWith("geo:", ignoreCase = true)) getTextToCopy(url) else extractPlaceText(url) ?: url
             "waze://?q=${URLEncoder.encode(query, StandardCharsets.UTF_8.toString())}$navigateParam"
         }
     }
