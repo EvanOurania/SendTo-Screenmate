@@ -3,7 +3,9 @@ package com.example.receiver
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -45,6 +47,9 @@ import kotlinx.coroutines.flow.first
 private const val EXPAND_MS = 450
 private const val FADE_IN_MS = 200
 private const val FADE_OUT_MS = 250
+
+/** Between the compact form and the card above it. */
+private val ABOVE_COMPACT_GAP = 12.dp
 
 /** It makes the choosers' cards stand out from what's behind them, e.g. a map. */
 val CARD_SHADOW = 12.dp
@@ -185,6 +190,9 @@ class ChooserCard(startsCompact: Boolean, arrives: Boolean = false) {
      */
     private val arrivedAppsOpacity: Float get() = if (arrival.value == 0f) 1f else progressWithin(arrival.value, 0.4f, 0.7f)
 
+    /** The card above the compact form shows up in the same way. Before, it's almost invisible: see [arrivedOpacity]. */
+    private val arrivedAboveOpacity: Float get() = progressWithin(arrival.value, 0.4f, 0.7f).coerceAtLeast(0.01f)
+
     /** What's left of the card this one comes from. */
     private val originOpacity: Float
         get() = 1f - if (coversOption) progressWithin(arrival.value, 0f, 0.4f) else progressWithin(arrival.value, 0.35f, 0.65f)
@@ -282,6 +290,21 @@ class ChooserCard(startsCompact: Boolean, arrives: Boolean = false) {
     /** For what fills the area, with the compact form in it: its card. */
     fun Modifier.compactCard(color: Color): Modifier =
         cutTo({ placeCard }, { placeCorner }, { Offset.Zero }, { compactOpacity * optionCover.value }, color)
+
+    /**
+     * For another card with a [color], at the bottom of the area: it's right above the compact form, goes up and down
+     * with it, and is seen as long as it is.
+     */
+    fun Modifier.aboveCompactCard(color: Color, opacity: () -> Float): Modifier = this
+        .graphicsLayer {
+            val below = placeCard
+            alpha = if (below != null && isShown) this@ChooserCard.opacity.value * compactOpacity * arrivedAboveOpacity * opacity() else 0f
+            if (below != null) translationY = below.top - ABOVE_COMPACT_GAP.toPx() - area.height
+            shadowElevation = CARD_SHADOW.toPx()
+            shape = RoundedCornerShape(PLACE_OPTION_CORNER)
+            clip = true
+        }
+        .background(color)
 
     /** It goes up and down with the place's name. */
     fun Modifier.compactForm(): Modifier = this

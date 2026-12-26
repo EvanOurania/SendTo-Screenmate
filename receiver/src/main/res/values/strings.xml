@@ -239,6 +239,8 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="waze_route_first_stop">The first stop</string>
     <string name="waze_to_destination">To the final destination</string>
     <string name="waze_to_first_stop">To the first stop</string>
+    <string name="waze_goes_to_destination">Route with several stops: Waze goes to the final destination.</string>
+    <string name="waze_goes_to_first_stop">Route with several stops: Waze goes to the first stop.</string>
     <string name="auto_open_geo_label">For generic addresses/coords:</string>
     <plurals name="auto_open_delay_label">
         <item quantity="one">Delay: %1$d second (0 = instant)</item>

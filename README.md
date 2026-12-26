@@ -48,7 +48,7 @@ The two apps talk through [ntfy](https://ntfy.sh), a free push notification serv
 
 **Receiver (screen)**
 - **Opens places and routes by itself** in Waze, Google Maps or another map app, after a short countdown you can cancel. Web links open in the browser.
-- **Compact app choice:** during the countdown, a small window at the bottom shows only the destination and the app that is about to open. Tap it to stop the countdown and see all the apps; tap outside it to cancel. It can be turned off: then the window with all the apps shows up right away, with the countdown.
+- **Compact app choice:** during the countdown, a small window at the bottom shows only the destination and the app that is about to open. If that's Waze, a card with ⚠️ above it tells you when it may not find a generic pin, and which stop of a route it goes to. Tap the window to stop the countdown and see all the apps; tap outside it to cancel. It can be turned off: then the window with all the apps shows up right away, with the countdown.
 - **Routes:** Waze navigates to the route's destination.
 - **Places without coordinates:** Waze gets the name and address in the link and searches for them. A window warns you when the link has only a name (Waze may find another place), or when Google Maps doesn't give the address of a short link (navigation can't start). It stays until you tap *OK* (needs *Display over other apps*; without it, the message goes away by itself).
 - **Nothing gets lost:** links sent while the screen was off arrive once it's back online, even days later. Only the latest one opens by itself, and only if you sent it less than 30 minutes before; the others go to the history. A link sent again by the Sender is recognized: it neither opens nor goes to the history twice.

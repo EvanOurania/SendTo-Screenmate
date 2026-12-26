@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val COMPACT_MAX_WIDTH = 496.dp
 
 /**
  * The navigation app chooser: a card over a transparent background, drawn in a single window (no
@@ -124,6 +127,11 @@ fun ChooserContent(
 
     val name = title.ifBlank { stringResource(untitledLabel(url)) }
 
+    // What Waze may not do as the link says. It can't take a route with stops before its destination: it goes to
+    // one of them (see the settings). Known once a short link is expanded.
+    val isGenericPin = remember { MapsUtils.isDroppedPinTitle(title) && MapsUtils.isGoogleMapsLink(url) }
+    val hasStopsBeforeDestination by produceState(false) { value = launcher.hasStopsBeforeDestination() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -140,9 +148,9 @@ fun ChooserContent(
             Box(modifier = with(card) { Modifier.fillMaxSize().cardsArea() }) {
                 if (card.full.isNeeded) {
                     FullChooser(
-                        url = url,
-                        title = title,
                         name = name,
+                        isGenericPin = isGenericPin,
+                        hasStopsBeforeDestination = hasStopsBeforeDestination,
                         settings = settings,
                         launcher = launcher,
                         card = card,
@@ -156,9 +164,23 @@ fun ChooserContent(
                     )
                 }
                 if (card.compact.isNeeded) {
+                    val app = openingApp ?: preferredApp
+                    CompactWarnings(
+                        warnings = if (app == ReceiverRepository.APP_WAZE) {
+                            listOfNotNull(
+                                R.string.pin_warning_msg.takeIf { isGenericPin },
+                                (if (settings.wazeRouteFirstStop) R.string.waze_goes_to_first_stop else R.string.waze_goes_to_destination)
+                                    .takeIf { hasStopsBeforeDestination }
+                            )
+                        } else {
+                            emptyList()
+                        },
+                        card = card,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                     CompactChooser(
                         name = name,
-                        message = compactMessage(openingApp ?: preferredApp, timeLeft.takeIf { openingApp == null }),
+                        message = compactMessage(app, timeLeft.takeIf { openingApp == null }),
                         card = card,
                         onExpand = ::expand.takeIf { isAutoOpenEnabled && openingApp == null }
                     )
@@ -219,7 +241,7 @@ private fun CompactChooser(name: String, message: AnnotatedString, card: Chooser
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onPrimaryContainer) {
             Row(
-                modifier = with(card) { Modifier.widthIn(max = 496.dp).compactForm().fillMaxWidth() }
+                modifier = with(card) { Modifier.widthIn(max = COMPACT_MAX_WIDTH).compactForm().fillMaxWidth() }
                     .clickable(enabled = onExpand != null, role = Role.Button) { onExpand?.invoke() }
                     .padding(start = 24.dp, top = 12.dp, end = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -230,6 +252,33 @@ private fun CompactChooser(name: String, message: AnnotatedString, card: Chooser
                 }
                 Spacer(modifier = Modifier.width(16.dp))
                 Box(modifier = with(card) { Modifier.atEnd() }) { ExpandArrow(isVisible = onExpand != null) }
+            }
+        }
+    }
+}
+
+/**
+ * A card above the [card]'s compact form, with the [warnings] that the full one shows among the apps. Only those
+ * about the app that is about to open. One that comes later (a short link must be expanded) fades in.
+ */
+@Composable
+private fun CompactWarnings(warnings: List<Int>, card: ChooserCard, modifier: Modifier = Modifier) {
+    val opacity by animateFloatAsState(if (warnings.isEmpty()) 0f else 1f)
+    if (warnings.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = with(card) { modifier.widthIn(max = COMPACT_MAX_WIDTH).aboveCompactCard(colors.errorContainer) { opacity } }
+            .fillMaxWidth()
+            // Not once it's gone: it would still be there for the taps that close the chooser
+            .then(if (card.isExpanded) Modifier else Modifier.keepTaps())
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        for (warning in warnings) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "⚠️", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
+                Spacer(modifier = Modifier.width(16.dp))
+                Text(text = stringResource(warning), style = MaterialTheme.typography.bodyMedium, color = colors.onErrorContainer)
             }
         }
     }
@@ -289,9 +338,9 @@ private fun CardName(name: String, style: TextStyle, card: ChooserCard, form: Ch
 /** The [card]'s full form: a card with the place's [name], and below it one with the apps to open it with. [timeLeft]: null without a countdown. */
 @Composable
 private fun FullChooser(
-    url: String,
-    title: String,
     name: String,
+    isGenericPin: Boolean,
+    hasStopsBeforeDestination: Boolean,
     settings: AutoOpenSettings,
     launcher: NavigatorLauncher,
     card: ChooserCard,
@@ -326,10 +375,6 @@ private fun FullChooser(
             if (preferredApp == ReceiverRepository.APP_COPY) add(ReceiverRepository.APP_COPY)
         }.sortedByDescending { it == preferredApp }
     }
-
-    // For a route with stops before its destination, the Waze button says which one Waze goes to (see the
-    // settings). Known once a short link is expanded.
-    val hasStopsBeforeDestination by produceState(false) { value = launcher.hasStopsBeforeDestination() }
 
     @Composable
     fun CopyOption() = ChooserOption(
@@ -393,7 +438,7 @@ private fun FullChooser(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (ReceiverRepository.APP_WAZE in apps && MapsUtils.isDroppedPinTitle(title) && MapsUtils.isGoogleMapsLink(url)) {
+                if (ReceiverRepository.APP_WAZE in apps && isGenericPin) {
                     Text(
                         text = stringResource(R.string.pin_warning_msg),
                         style = MaterialTheme.typography.labelSmall,
