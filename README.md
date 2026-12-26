@@ -12,8 +12,16 @@ Both need Android 7.0 or newer. To navigate, the Receiver device needs Waze and/
 > [!NOTE]
 > **Upgrading from v1.1.116 or earlier:** the apps' package names changed, so the new versions install as separate apps. Uninstall the old Sender and Receiver, install the new ones and pair them again (see **Setup** below).
 
-### Recommended: Obtainium
-[Obtainium](https://github.com/ImranR98/Obtainium) installs the apps from this repository's releases and updates them when a new version comes out. Each release contains both APKs, so each app is added with a filter that picks its APK:
+### Download
+Download the APKs from the **[Releases page](https://github.com/EvanOurania/SendTo-Screenmate/releases/latest)**: `SendTo-ScreenMate-<version>.apk` is the Sender, `ScreenMate-Receiver-<version>.apk` the Receiver. The `.dm` files are for the in-app updates only.
+
+### Updating from inside the apps
+When opened, at most once a day, each app checks whether there's a new version and offers to install it. **Check for updates** in its settings checks right away. The first time, Android asks to allow the app to install apps. Versions up to v1.5.0 don't have this: update them by hand, from the Releases page.
+
+On some screens the apps open faster after an update made this way than after installing the APK by hand or with Obtainium: only the in-app updater installs the baseline profile too (see **In-app updater** below).
+
+### Alternative: Obtainium
+[Obtainium](https://github.com/ImranR98/Obtainium) can install the apps from this repository's releases and update them too. Each release contains both APKs, so each app is added with a filter that picks its APK:
 
 1. Install Obtainium on the device.
 2. Tap **Add app** and enter `https://github.com/EvanOurania/SendTo-Screenmate` as the *App source URL*.
@@ -27,12 +35,6 @@ Both need Android 7.0 or newer. To navigate, the Receiver device needs Waze and/
 4. Tap **+** next to the URL, then **Install** on the app's page.
 
 For both apps on the same device, add the URL twice, once with each filter. Apps already installed from the Releases page can be added the same way: the updates install over them and keep their settings and pairing.
-
-### Manual download
-Download the APKs from the **[Releases page](https://github.com/EvanOurania/SendTo-Screenmate/releases/latest)**: `SendTo-ScreenMate-<version>.apk` is the Sender, `ScreenMate-Receiver-<version>.apk` the Receiver. The `.dm` files are for the in-app updates only.
-
-### Updating from inside the apps
-When opened, at most once a day, each app checks whether there's a new version and offers to install it. **Check for updates** in its settings checks right away. The first time, Android asks to allow the app to install apps. Versions up to v1.5.0 don't have this: update them with Obtainium or by hand.
 
 > [!IMPORTANT]
 > **AI-Generated Project:** This entire project, including the logic for background persistence, QR configuration, and UI, was designed and developed by AI.
