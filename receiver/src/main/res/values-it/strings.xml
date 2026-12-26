@@ -41,6 +41,8 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="notification_server_error">Errore del server (%1$d)</string>
     <string name="notification_channel_name">Servizio di ascolto</string>
     <string name="error_opening_link">Impossibile aprire il link</string>
+    <string name="waze_no_destination">Indirizzo non ricevuto da Google: la navigazione non parte. Riprova.</string>
+    <string name="waze_name_only">Il link non contiene l\'indirizzo: controlla la destinazione in Waze.</string>
     <string name="untitled_place">Posizione</string>
     <string name="untitled_web_page">Pagina web</string>
     <string name="untitled_text">Testo</string>

@@ -43,6 +43,9 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="notification_server_error">Server error (%1$d)</string>
     <string name="notification_channel_name">Listener service</string>
     <string name="error_opening_link">Error opening link</string>
+    <!-- Without "Display over other apps" they're toasts: about 70 characters, Android cuts the rest -->
+    <string name="waze_no_destination">Google gave no address: Waze can\'t start navigating. Try again.</string>
+    <string name="waze_name_only">The link has no address: check the destination in Waze.</string>
     <string name="untitled_place">Location</string>
     <string name="untitled_web_page">Web page</string>
     <string name="untitled_text">Text</string>

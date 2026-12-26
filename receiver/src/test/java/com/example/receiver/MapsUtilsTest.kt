@@ -191,13 +191,25 @@ class MapsUtilsTest {
     private val shortPlaceUrl = "https://maps.app.goo.gl/v4MDUi9mCrh3mNjz8"
     private val fullPlaceUrl = "https://maps.google.com?q=Caf%C3%A9+Heinemann,+Bismarckstra%C3%9Fe+91,+41061+M%C3%B6nchengladbach" +
         "&ftid=0x47b8ac99b0a68bdd:0x8024629be3e9996&entry=gps"
+    // The form that newer ones redirect to
+    private val newerFullPlaceUrl = "https://www.google.com/maps/place/Colosseo,+Piazza+del+Colosseo,+1,+00184+Roma+RM" +
+        "/data=!4m2!3m1!1s0x132f61b6532013ad:0x28f1c82e908503c4!18m1!1e1?utm_source=mstt_1&entry=gps"
 
     @Test
     fun testWazeUriForExpandedShortLink() {
-        // A full link without coordinates is no use to Waze: it gets the short link
+        // Without coordinates, Waze searches for the place's name and address: it doesn't open the link
+        assertEquals(
+            "waze://?q=Caf%C3%A9+Heinemann%2C+Bismarckstra%C3%9Fe+91%2C+41061+M%C3%B6nchengladbach&navigate=yes",
+            MapsUtils.getWazeUri(shortPlaceUrl, fullPlaceUrl, "Café Heinemann")
+        )
+        assertEquals(
+            "waze://?q=Colosseo%2C+Piazza+del+Colosseo%2C+1%2C+00184+Roma+RM&navigate=yes",
+            MapsUtils.getWazeUri("https://maps.app.goo.gl/abc123", newerFullPlaceUrl, "Colosseo")
+        )
+        // Not expanded, e.g. offline: there's only the short link
         assertEquals(
             "waze://?q=https%3A%2F%2Fmaps.app.goo.gl%2Fv4MDUi9mCrh3mNjz8&navigate=yes",
-            MapsUtils.getWazeUri(shortPlaceUrl, fullPlaceUrl, "Café Heinemann")
+            MapsUtils.getWazeUri(shortPlaceUrl, shortPlaceUrl, "Café Heinemann")
         )
         // A dropped pin's full link has its coordinates
         assertEquals(
@@ -208,6 +220,42 @@ class MapsUtilsTest {
                 "Dropped pin"
             )
         )
+    }
+
+    @Test
+    fun testWazeWarning() {
+        // Nothing to say: an address, coordinates, a route
+        assertEquals(null, MapsUtils.getWazeWarning(shortPlaceUrl, fullPlaceUrl, "Café Heinemann"))
+        assertEquals(null, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", newerFullPlaceUrl, "Colosseo"))
+        val pin = "https://www.google.com/maps/search/39.920439,+116.331538?entry=tts"
+        assertEquals(null, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", pin, "Dropped pin"))
+        val route = "https://www.google.com/maps/dir/?api=1&origin=Roma&waypoints=Firenze&destination=45.4642,9.19"
+        assertEquals(null, MapsUtils.getWazeWarning(route, route, ""))
+        // Its first stop, instead, has only a name
+        assertEquals(WazeWarning.NAME_ONLY, MapsUtils.getWazeWarning(route, route, "", firstStop = true))
+
+        val nameOnly = "https://www.google.com/maps/place/Bar+Sport/data=!4m2!3m1!1s0x132f61b6532013ad:0x28f1c82e908503c4"
+        assertEquals(WazeWarning.NAME_ONLY, MapsUtils.getWazeWarning("https://maps.app.goo.gl/abc123", nameOnly, "Bar Sport"))
+
+        // Not expanded: Google didn't answer, or the link doesn't exist anymore
+        assertEquals(WazeWarning.NO_DESTINATION, MapsUtils.getWazeWarning(shortPlaceUrl, shortPlaceUrl, "Café Heinemann"))
+        // Unless the title has the coordinates, as for a dropped pin
+        val pinTitle = "41°53'24.8\"N 12°29'32.2\"E"
+        assertEquals(null, MapsUtils.getWazeWarning(shortPlaceUrl, shortPlaceUrl, pinTitle))
+
+        // Typed by the user
+        val typed = "geo:0,0?q=Colosseo"
+        assertEquals(null, MapsUtils.getWazeWarning(typed, typed, "Colosseo"))
+    }
+
+    @Test
+    fun testExtractPlaceText() {
+        assertEquals("Colosseo, Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractPlaceText(newerFullPlaceUrl))
+        // The house number's "/" is part of the address
+        assertEquals("Bar, Via Roma, 1/A, Milano", MapsUtils.extractPlaceText("https://www.google.com/maps/place/Bar,+Via+Roma,+1%2FA,+Milano/data=!4m2"))
+        assertEquals("Via Roma 1, Milano", MapsUtils.extractPlaceText("https://www.google.com/maps/search/?api=1&query=Via+Roma+1%2C+Milano"))
+        assertEquals(null, MapsUtils.extractPlaceText(shortPlaceUrl))
+        assertEquals(null, MapsUtils.extractPlaceText("https://www.google.com/search?q=pizza"))
     }
 
     @Test

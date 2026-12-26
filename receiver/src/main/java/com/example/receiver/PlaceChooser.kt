@@ -58,10 +58,15 @@ fun PlaceChooser(
 
     suspend fun closeOnceOpened(launcher: NavigatorLauncher) {
         onOpening()
-        launcher.awaitOpened()
-        delay(STAY_MS)
-        picked.awaitMoved(1f)
-        picked.fadeOut()
+        try {
+            launcher.awaitOpened()
+            delay(STAY_MS)
+            picked.awaitMoved(1f)
+            picked.fadeOut()
+        } finally {
+            // Not together with the card. Also when the chooser is closed before.
+            launcher.showWarning()
+        }
         onClose()
     }
 
