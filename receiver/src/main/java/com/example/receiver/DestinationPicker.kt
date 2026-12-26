@@ -100,7 +100,8 @@ private fun FavoritePlaces(onPick: (Destination) -> Unit) {
         favorites?.let { items -> sortFavorites(items.filter { MapsUtils.isLocationLink(it.url) }, sort).map { Destination(it.title, it.url) } }
     }
     val icons = remember(favorites) { favorites.orEmpty().customIcons() }
-    PlaceList(places, Icons.Default.Star, onPick, icons)
+    val addresses = remember(favorites) { favorites.orEmpty().associate { it.url to it.address } }
+    PlaceList(places, Icons.Default.Star, onPick, addresses, icons)
 }
 
 /** The newest first, each place once. */
@@ -111,15 +112,21 @@ private fun HistoryPlaces(onPick: (Destination) -> Unit) {
     val places = remember(history) {
         history?.filter { MapsUtils.isLocationLink(it.url) }?.distinctBy { it.url }?.map { Destination(it.title, it.url) }
     }
-    PlaceList(places, Icons.Default.Place, onPick)
+    // Of the newest entry of each, as its name
+    val addresses = remember(history) { history.orEmpty().distinctBy { it.url }.associate { it.url to it.address } }
+    PlaceList(places, Icons.Default.Place, onPick, addresses)
 }
 
-/** [places]: null while loading. [icons]: by link, those of the places that have their own instead of [icon]. */
+/**
+ * [places]: null while loading. [addresses]: by link, those that are known. [icons]: by link, those of the
+ * places that have their own instead of [icon].
+ */
 @Composable
 private fun PlaceList(
     places: List<Destination>?,
     icon: ImageVector,
     onPick: (Destination) -> Unit,
+    addresses: Map<String, String?>,
     icons: Map<String, ShortcutIcon> = emptyMap(),
 ) {
     when {
@@ -134,7 +141,10 @@ private fun PlaceList(
                         Text(place.title.ifBlank { stringResource(untitledLabel(place.url)) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
                     supportingContent = {
-                        Text(place.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                        Column {
+                            addresses[place.url]?.ifBlank { null }?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            Text(place.url, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                        }
                     },
                     leadingContent = { PlaceIcon(icons[place.url], fallback = rememberVectorPainter(icon)) },
                     modifier = Modifier.clickable { onPick(place) }
@@ -144,12 +154,17 @@ private fun PlaceList(
     }
 }
 
-/** An address, coordinates or a link (see [MapsUtils.destinationFromText]), and a name for it. */
+/**
+ * An address, coordinates or a link (see [MapsUtils.destinationFromText]), and a name for it. For a link, the
+ * name fills in by itself and the address shows below it (see [rememberLinkPlace]).
+ */
 @Composable
 private fun TypedPlace(onPick: (Destination) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
-    val destination = MapsUtils.destinationFromText(text, name)
+    val nameState = rememberSaveable { mutableStateOf("") }
+    var name by nameState
+    val place = rememberLinkPlace(text, nameState)
+    val destination = MapsUtils.destinationFromText(text, name.ifBlank { place?.name.orEmpty() })
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -158,19 +173,15 @@ private fun TypedPlace(onPick: (Destination) -> Unit) {
             value = text,
             onValueChange = { text = it },
             label = { Text(stringResource(R.string.type_destination_hint)) },
+            supportingText = linkPlaceNote(text, place, name, noAnswer = R.string.link_place_no_answer_type_name),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text(stringResource(R.string.destination_name_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        PlaceNameField(name, onChange = { name = it }, modifier = Modifier.fillMaxWidth())
         Button(
             onClick = { destination?.let(onPick) },
-            enabled = destination != null,
+            // Without a name it waits for the place's, or it would be called after the link
+            enabled = destination != null && (name.isNotBlank() || !isLookingUp(text, place)),
             modifier = Modifier.align(Alignment.End)
         ) {
             Text(stringResource(R.string.use_destination))

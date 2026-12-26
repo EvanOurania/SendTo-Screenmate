@@ -17,8 +17,8 @@ class FavoriteAddressTest {
     }
 
     @Test
-    fun staysWholeWhenTheFavoriteIsRenamed() {
-        assertEquals("Centro Commerciale Globo, Via Italia, 197, 20874 Busnago MB", found.copy(title = "CC Globo").address)
+    fun onlyTheAddressWhenTheFavoriteIsRenamed() {
+        assertEquals("Via Italia, 197, 20874 Busnago MB", found.copy(title = "CC Globo").address)
         // Its first title was part of the address
         val home = mall.copy(title = "Via Dante, 215", foundAddress = "Via Dante, 215, 20863 Concorezzo MB")
         assertEquals("20863 Concorezzo MB", home.address)

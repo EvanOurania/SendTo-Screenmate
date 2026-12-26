@@ -113,6 +113,10 @@ Per accoppiare altri telefoni in seguito, premi <b>\"Mostra QR code per il Sende
     <string name="tab_type_destination">Scrivi</string>
     <string name="type_destination_hint">Indirizzo, coordinate o link</string>
     <string name="destination_name_hint">Nome (facoltativo)</string>
+    <string name="clear_name">Cancella il nome</string>
+    <string name="link_place_looking_up">Cerco nome e indirizzo…</string>
+    <string name="link_place_no_answer">Google Maps non risponde: nome e indirizzo verranno compilati più tardi.</string>
+    <string name="link_place_no_answer_type_name">Google Maps non risponde: scrivi tu un nome, oppure riprova più tardi.</string>
     <string name="use_destination">Usa questo luogo</string>
     <string name="no_places">Nessun luogo</string>
     <string name="on_home_screen">Sulla Home</string>

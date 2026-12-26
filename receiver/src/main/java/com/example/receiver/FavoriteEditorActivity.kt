@@ -97,7 +97,8 @@ class FavoriteEditorActivity : ComponentActivity() {
 }
 
 /**
- * A place or a web page (see [SharedLink.fromTyped]), with a name and an icon if the user wants them.
+ * A place or a web page (see [SharedLink.fromTyped]), with a name and an icon if the user wants them. For a
+ * link to a place, the name fills in by itself and the address shows below the link (see [rememberLinkPlace]).
  * [original]: the favorite to edit, null for a new one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,19 +108,24 @@ private fun FavoriteEditor(original: FavoriteItem?, onClose: () -> Unit) {
     val repository = remember { FavoritesRepository(context) }
     val scope = rememberCoroutineScope()
     val originalText = remember { original?.let { SharedLink.typedText(it.url) }.orEmpty() }
-    // Left empty when it's only the address again, so that it changes with it
+    val originalPlace = remember { original?.let { LinkPlace.of(it) } }
+    // Left empty when it's only the address again, so that it changes with it. Without a name, or when it's
+    // the link, the place's one
     val originalName = remember {
-        original?.title?.takeUnless { it == SharedLink.fromTyped(originalText, originalUrl = original.url)?.title }.orEmpty()
+        original?.title?.takeUnless { it == SharedLink.fromTyped(originalText, originalUrl = original.url)?.title }?.ifBlank { null }
+            ?: originalPlace?.name.orEmpty()
     }
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(originalText, TextRange(originalText.length)))
     }
-    var name by rememberSaveable { mutableStateOf(originalName) }
+    val nameState = rememberSaveable { mutableStateOf(originalName) }
+    var name by nameState
     // Null until one is chosen
     var icon by remember { mutableStateOf(original?.icon) }
     var showIconPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val link = SharedLink.fromTyped(text.text, name, original?.url)
+    val place = rememberLinkPlace(text.text, nameState, originalPlace)
+    val link = SharedLink.fromTyped(text.text, name.ifBlank { place?.name.orEmpty() }, original?.url)
     val shownIcon = icon ?: link?.let { FavoriteItem.defaultIcon(it.url) } ?: ShortcutIcon()
 
     if (showIconPicker) {
@@ -136,15 +142,19 @@ private fun FavoriteEditor(original: FavoriteItem?, onClose: () -> Unit) {
     }
 
     fun close() {
-        if (text.text != originalText || name != originalName || icon != original?.icon) showDiscardDialog = true else onClose()
+        // Not a change of the user's: the name that filled in by itself
+        val isNameChanged = name != originalName && !(originalName.isEmpty() && name == place?.name)
+        if (text.text != originalText || isNameChanged || icon != original?.icon) showDiscardDialog = true else onClose()
     }
     BackHandler(onBack = ::close)
 
     fun save() {
         val saved = link ?: return
         scope.launch {
-            val isSaved = if (original == null) repository.add(saved.title, saved.url, icon)
-            else repository.change(original.url, saved.title, saved.url, icon)
+            // The other links have their address in them
+            val foundAddress = place?.takeIf { it.url == saved.url && MapsUtils.isShortLink(it.url) }?.nameAndAddress
+            val isSaved = if (original == null) repository.add(saved.title, saved.url, icon, foundAddress)
+            else repository.change(original.url, saved.title, saved.url, icon, foundAddress)
             if (!isSaved) {
                 // Still open, so that what was typed isn't lost
                 Toast.makeText(context, R.string.already_in_favorites, Toast.LENGTH_SHORT).show()
@@ -183,19 +193,14 @@ private fun FavoriteEditor(original: FavoriteItem?, onClose: () -> Unit) {
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(stringResource(R.string.type_destination_hint)) },
+                supportingText = linkPlaceNote(text.text, place, name, noAnswer = R.string.link_place_no_answer),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButtonWithBadge(icon = shownIcon, onClick = { showIconPicker = true })
                 Spacer(modifier = Modifier.width(16.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.destination_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
+                PlaceNameField(name, onChange = { name = it }, modifier = Modifier.weight(1f))
             }
         }
     }

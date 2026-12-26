@@ -147,8 +147,9 @@ private fun ShortcutEditor(id: String?, onClose: () -> Unit) {
     if (showDestinationPicker && shortcut != null) {
         DestinationPickerScreen(
             onPick = { destination ->
-                // Named after the place, unless it has a name already
-                draft = shortcut.copy(destination = destination, name = shortcut.name.ifBlank { destination.title })
+                // Named after the place, unless it has a name of its own
+                val isNamedAfterPlace = shortcut.name.isBlank() || shortcut.name == shortcut.destination?.title
+                draft = shortcut.copy(destination = destination, name = if (isNamedAfterPlace) destination.title else shortcut.name)
                 showDestinationPicker = false
             },
             onDismiss = { showDestinationPicker = false }
@@ -588,6 +589,8 @@ private fun DestinationRow(destination: Destination?, onChoose: () -> Unit) {
             )
             Button(onClick = onChoose) { Text(stringResource(R.string.choose)) }
         } else {
+            // Not saved with the shortcut: for a short link Google Maps is asked again
+            val place by produceState<LinkPlace?>(null, destination.url) { value = LinkPlace.find(destination.url) }
             Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -596,6 +599,7 @@ private fun DestinationRow(destination: Destination?, onChoose: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+                SavedLinkAddress(place?.address(destination.title))
                 Text(
                     destination.url,
                     style = MaterialTheme.typography.bodySmall,

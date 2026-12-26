@@ -263,12 +263,63 @@ class MapsUtilsTest {
         // Without the name, which is the title
         assertEquals("Bismarckstraße 91, 41061 Mönchengladbach", MapsUtils.extractAddress(fullPlaceUrl, "Café Heinemann"))
         assertEquals("Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractAddress(newerFullPlaceUrl, "colosseo"))
-        // With it, when the title is another one, or only its beginning
+        // Also when the title is another one, or only its beginning
+        assertEquals("Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractAddress(newerFullPlaceUrl, "Gita a Roma"))
+        assertEquals("Piazza del Colosseo, 1, 00184 Roma RM", MapsUtils.extractAddress(newerFullPlaceUrl, "Colos"))
+        assertEquals("The title is the street", "00184 Roma RM", MapsUtils.extractAddress(newerFullPlaceUrl, "Piazza del Colosseo, 1"))
+        // Without a title, the name is only here
         val whole = "Colosseo, Piazza del Colosseo, 1, 00184 Roma RM"
         assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, ""))
-        assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, "Gita a Roma"))
-        assertEquals(whole, MapsUtils.extractAddress(newerFullPlaceUrl, "Colos"))
         assertEquals("The title says it all", null, MapsUtils.extractAddress(newerFullPlaceUrl, whole))
+    }
+
+    @Test
+    fun testExtractName() {
+        assertEquals("Café Heinemann", MapsUtils.extractName(fullPlaceUrl))
+        assertEquals("Colosseo", MapsUtils.extractName(newerFullPlaceUrl))
+        assertEquals("Only a name", "Colosseo", MapsUtils.extractName("https://www.google.com/maps/place/Colosseo/@41.89,12.49,17z"))
+        assertEquals("A route's destination", "Piazza del Duomo", MapsUtils.extractName("https://www.google.com/maps/dir/Roma/Piazza+del+Duomo,+Milano/@43.5,10.9,7z"))
+        assertEquals("39.920439, 116.331538", MapsUtils.extractName("https://www.google.com/maps/search/39.920439,+116.331538?entry=tts"))
+        assertEquals("Not expanded", null, MapsUtils.extractName(shortPlaceUrl))
+        assertEquals("Not a map", null, MapsUtils.extractName("https://example.com/?q=Colosseo"))
+    }
+
+    @Test
+    fun testNameWithoutAddress() {
+        // Only an address: the number stays with the street
+        for (street in listOf("Via Dante, 215", "Via Dante, 12/A", "Via Dante, 12 bis", "Via Dante, 1-3", "Via Dante, snc", "Via Dante")) {
+            assertEquals(street, MapsUtils.nameWithoutAddress("$street, 20863 Concorezzo MB"))
+        }
+        assertEquals("Centro Commerciale Globo", MapsUtils.nameWithoutAddress("Centro Commerciale Globo, Via Italia, 197, 20874 Busnago MB"))
+        assertEquals("Tour Eiffel", MapsUtils.nameWithoutAddress("Tour Eiffel, 5 Av. Anatole France, 75007 Paris, Francia"))
+        assertEquals("Monza", MapsUtils.nameWithoutAddress("Monza, 20900 MB"))
+        assertEquals("", MapsUtils.nameWithoutAddress(""))
+    }
+
+    @Test
+    fun testAddressWithAnotherTitle() {
+        val withName = mapOf(
+            "Poste Italiane, Via Giovanni XXIII, Via Brianza, 20877 Busnago MB" to "Via Giovanni XXIII, Via Brianza, 20877 Busnago MB",
+            "Café Heinemann, Bismarckstraße 91, 41061 Mönchengladbach" to "Bismarckstraße 91, 41061 Mönchengladbach",
+            "Tour Eiffel, 5 Av. Anatole France, 75007 Paris, Francia" to "5 Av. Anatole France, 75007 Paris, Francia",
+            "10 Corso Como, Corso Como, 10, 20154 Milano MI" to "Corso Como, 10, 20154 Milano MI",
+            "Bar 2000, Via Dante, 12/A, 20863 Concorezzo MB" to "Via Dante, 12/A, 20863 Concorezzo MB",
+            "Via Veneto, Piazza Garibaldi, 4, 12051 Alba CN" to "Piazza Garibaldi, 4, 12051 Alba CN",
+            "Parco Nord, 20126 Milano MI" to "20126 Milano MI",
+        )
+        for ((text, address) in withName) assertEquals(address, MapsUtils.addressBesideTitle(text, "Casa"))
+        val onlyAddresses = listOf(
+            "Via Dante, 215, 20863 Concorezzo MB",
+            "Piazza del Duomo, 20122 Milano MI",
+            "Lungarno Corsini, 50123 Firenze FI",
+            "Via Giovanni XXIII, Via Brianza, 20877 Busnago MB",
+            "Columbiadamm 160, 12049 Berlin, Germany",
+            "Bahnhofstrasse 1, 8001 Zürich, Svizzera",
+            "1600 Pennsylvania Avenue NW, Washington, DC 20500, USA",
+            "Agrate Brianza, 20864 MB",
+        )
+        for (text in onlyAddresses) assertEquals(text, MapsUtils.addressBesideTitle(text, "Casa"))
+        assertEquals("Typed by the user", "Colosseo, Roma", MapsUtils.extractAddress("geo:0,0?q=Colosseo%2C%20Roma", "Gita"))
     }
 
     @Test

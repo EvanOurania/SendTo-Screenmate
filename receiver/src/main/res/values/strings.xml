@@ -116,6 +116,10 @@ To pair more phones later, tap <b>\"Show QR code for the Sender\"</b>.]]></strin
     <string name="tab_type_destination">Type</string>
     <string name="type_destination_hint">Address, coordinates or link</string>
     <string name="destination_name_hint">Name (optional)</string>
+    <string name="clear_name">Clear the name</string>
+    <string name="link_place_looking_up">Looking up name and address…</string>
+    <string name="link_place_no_answer">Google Maps isn\'t answering: name and address will fill in later.</string>
+    <string name="link_place_no_answer_type_name">Google Maps isn\'t answering: type a name yourself, or try again later.</string>
     <string name="use_destination">Use this place</string>
     <string name="no_places">No places</string>
     <string name="on_home_screen">On Home screen</string>

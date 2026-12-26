@@ -30,8 +30,8 @@ data class FavoriteItem(
     /** Its own icon; null: the one all those like it have (see [shownIcon]). */
     val icon: ShortcutIcon? = null,
     /**
-     * For a short link, the place's name and address that Google Maps gave: whole, since the title may
-     * change. Blank if it has none, null if it's still to be looked up.
+     * For a short link, the place's name and address that Google Maps gave: whole, since the title, which
+     * may be only a part of the address, can change. Blank if it has none, null if it's still to be looked up.
      */
     val foundAddress: String? = null,
 ) {
@@ -118,15 +118,15 @@ class FavoritesRepository(private val context: Context) {
         context.favoritesDataStore.edit { it[SORT_KEY] = sort.key }
     }
 
-    /** False if the link is in the favorites already. */
-    suspend fun add(title: String, url: String, icon: ShortcutIcon? = null): Boolean {
+    /** False if the link is in the favorites already. [foundAddress]: null if it's still to be looked up. */
+    suspend fun add(title: String, url: String, icon: ShortcutIcon? = null, foundAddress: String? = null): Boolean {
         var isAdded = false
         edit { items ->
             if (items.any { it.url == url }) {
                 items
             } else {
                 isAdded = true
-                items + FavoriteItem(title, url, addedAt = System.currentTimeMillis(), icon = icon)
+                items + FavoriteItem(title, url, addedAt = System.currentTimeMillis(), icon = icon, foundAddress = foundAddress)
             }
         }
         return isAdded
@@ -149,18 +149,28 @@ class FavoritesRepository(private val context: Context) {
     }
 
     /**
-     * Asks Google Maps for the address of the favorite with the short link [url], and saves it. Without an
-     * answer (e.g. offline) it's still to be looked up.
+     * Asks Google Maps for the address of the favorite with the short link [url], and saves it, with the
+     * place's name if the favorite is still called after its link: it was added without an answer. Without
+     * one this time too (e.g. offline) it's still to be looked up.
      */
     suspend fun lookUpAddress(url: String) {
         if (!MapsUtils.isShortLink(url)) return
         val fullUrl = MapsUtils.expandShortLinkOrNull(url) ?: return
         val foundAddress = MapsUtils.extractNameAndAddress(fullUrl).orEmpty()
-        edit { items -> items.map { if (it.url == url) it.copy(foundAddress = foundAddress) else it } }
+        val name = MapsUtils.extractName(fullUrl)
+        edit { items ->
+            items.map {
+                if (it.url != url) return@map it
+                it.copy(title = if (it.title == url && name != null) name else it.title, foundAddress = foundAddress)
+            }
+        }
     }
 
-    /** Changes all that the user can of the favorite [url]. False if another one has the link [newUrl] already. */
-    suspend fun change(url: String, title: String, newUrl: String, icon: ShortcutIcon?): Boolean {
+    /**
+     * Changes all that the user can of the favorite [url]. False if another one has the link [newUrl] already.
+     * [foundAddress]: that of [newUrl], null if it isn't known.
+     */
+    suspend fun change(url: String, title: String, newUrl: String, icon: ShortcutIcon?, foundAddress: String?): Boolean {
         var isChanged = false
         edit { items ->
             if (newUrl != url && items.any { it.url == newUrl }) {
@@ -170,8 +180,8 @@ class FavoritesRepository(private val context: Context) {
                 items.map {
                     if (it.url != url) return@map it
                     // Another link may be another place
-                    val foundAddress = if (newUrl == url) it.foundAddress else null
-                    it.copy(title = title, url = newUrl, icon = icon, foundAddress = foundAddress)
+                    val oldAddress = if (newUrl == url) it.foundAddress else null
+                    it.copy(title = title, url = newUrl, icon = icon, foundAddress = foundAddress ?: oldAddress)
                 }
             }
         }

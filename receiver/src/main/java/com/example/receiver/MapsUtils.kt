@@ -52,6 +52,18 @@ object MapsUtils {
     private val PLACE_TEXT_PARAM = Regex("[?&](?:q|query)=([^&#]+)")
     // The label of the place in a geo: link, after its coordinates or address
     private val GEO_LABEL = Regex("\\([^()]*\\)$")
+    // After the street, between commas: "197", "12/A", "12 bis", "snc" (a street without numbers)
+    private val HOUSE_NUMBER = Regex("\\d{1,4}(\\s?[a-z]{1,3})?(\\s?[/-]\\s?\\w{1,4})?|snc", RegexOption.IGNORE_CASE)
+    // With its number, before or after: "Bismarckstraße 91", "5 Av. Anatole France". Not a postcode: "8001 Zürich"
+    private val NUMBERED_STREET = Regex("\\d{1,3}[a-z]?\\s\\p{L}.*|.*\\p{L}\\.?\\s\\d{1,3}[a-z]?(/\\w+)?", RegexOption.IGNORE_CASE)
+    // Without a number, in Italy: "Piazza del Duomo", "Lungarno Corsini", "SP2"
+    private val STREET = Regex(
+        "(via|viale|v\\.le|piazza|piazzale|piazzetta|p\\.?za|p\\.zza|p\\.le|corso|c\\.so|largo|vicolo|vico|strada|salita|traversa|" +
+            "circonvallazione|contrada|c\\.da|località|loc\\.|frazione|fraz\\.|lung\\p{L}+|s[ps]\\s?\\d+)(\\s.*)?",
+        RegexOption.IGNORE_CASE
+    )
+    // After a town, with its province: "20864 MB"
+    private val ONLY_POSTCODE = Regex("\\d{4,5}(\\s[A-Z]{2})?")
     private val DMS_REGEX = Regex("(\\d+)°(\\d+)'([\\d.]+)\"([NS])\\s+(\\d+)°(\\d+)'([\\d.]+)\"([EW])")
     // Whole words only, so that e.g. "Pinerolo" or "Pizzeria Alpina" are not taken for a dropped pin
     private val DROPPED_PIN_TITLE = Regex("\\b(pin|segnaposto|marcador|repère|gesetzte nadel)\\b", RegexOption.IGNORE_CASE)
@@ -295,8 +307,10 @@ object MapsUtils {
      * The address of the place in a link, to show next to its [title] (see [addressBesideTitle]). Null when
      * the link has none (see [extractNameAndAddress]) or the title is the address.
      */
-    fun extractAddress(url: String, title: String): String? =
-        extractNameAndAddress(url)?.let { addressBesideTitle(it, title) }
+    fun extractAddress(url: String, title: String): String? = extractNameAndAddress(url)?.let {
+        // In a geo: link there's only the address, as it was typed
+        if (url.startsWith("geo:", ignoreCase = true)) withoutTitle(it, title) else addressBesideTitle(it, title)
+    }
 
     /**
      * The address of the place in a link, after the place's name if it has one. For a route, those of its
@@ -304,28 +318,78 @@ object MapsUtils {
      * expanded first (see [expandShortLink]).
      */
     fun extractNameAndAddress(url: String): String? {
-        val isGeo = url.startsWith("geo:", ignoreCase = true)
-        val text = when {
-            isGeo -> PLACE_TEXT_PARAM.find(url)?.let { decode(it.groupValues[1]).trim().replace(GEO_LABEL, "").trim() }
-            !isFullGoogleMapsLink(url) -> null
-            // Without the route's details, which give the coordinates of the destination instead of its address
-            else -> extractRouteStop(url.substringBefore("/data=")) ?: extractPlaceText(url)
-        }
-        if (text.isNullOrEmpty() || COORDS_ONLY.matches(text) || DMS_REGEX.containsMatchIn(text)) return null
+        val text = placeText(url)
+        if (text == null || COORDS_ONLY.matches(text) || DMS_REGEX.containsMatchIn(text)) return null
         // Google Maps writes "name, address": without a comma it's only a name. In a geo: link it was typed
-        return if (isGeo || ',' in text) text else null
+        return if (url.startsWith("geo:", ignoreCase = true) || ',' in text) text else null
     }
 
-    /** [nameAndAddress] without the name, when [title] says it already. Null when nothing else is left. */
+    /**
+     * What to call the place in a link: its name, without the address that Google Maps writes after it (see
+     * [nameWithoutAddress]), or its coordinates when the link has nothing else. For a route, that of its
+     * destination. Null when the link says nothing, and for a short link, which has to be expanded first
+     * (see [expandShortLink]).
+     */
+    fun extractName(url: String): String? = placeText(url)?.let { if (COORDS_ONLY.matches(it)) it else nameWithoutAddress(it) }
+
+    /** What a link says of its place, or of its destination: a name, an address, both, or coordinates. */
+    private fun placeText(url: String): String? = when {
+        url.startsWith("geo:", ignoreCase = true) ->
+            PLACE_TEXT_PARAM.find(url)?.let { decode(it.groupValues[1]).trim().replace(GEO_LABEL, "").trim() }
+        !isFullGoogleMapsLink(url) -> null
+        // Without the route's details, which give the coordinates of the destination instead of its address
+        else -> extractRouteStop(url.substringBefore("/data=")) ?: extractPlaceText(url)
+    }?.ifEmpty { null }
+
+    /**
+     * The name in a [nameAndAddress] as Google Maps writes them: "name, address". When it's only an address,
+     * its street, with the number: "Via Dante, 215".
+     */
+    fun nameWithoutAddress(nameAndAddress: String): String {
+        val parts = nameAndAddress.split(',')
+        val hasNumber = parts.size > 1 && HOUSE_NUMBER.matches(parts[1].trim())
+        return parts.take(if (hasNumber) 2 else 1).joinToString(",").trim()
+    }
+
+    /**
+     * The address in a [nameAndAddress] as Google Maps writes them, to show next to a [title]: without the
+     * place's name, also when the title is another one, and without what the title says already. Null when
+     * nothing else is left. Without a title it stays whole: the name isn't anywhere else.
+     */
     fun addressBesideTitle(nameAndAddress: String, title: String): String? {
+        val rest = withoutTitle(nameAndAddress, title)
+        return if (rest != nameAndAddress || title.isBlank()) rest else withoutTitle(withoutName(nameAndAddress), title)
+    }
+
+    /** [text] without the [title] it starts with, null when nothing else is left. */
+    private fun withoutTitle(text: String, title: String): String? {
         val name = title.trim()
-        if (name.isEmpty() || !nameAndAddress.startsWith(name, ignoreCase = true)) return nameAndAddress
-        val rest = nameAndAddress.substring(name.length).trim()
+        if (name.isEmpty() || !text.startsWith(name, ignoreCase = true)) return text
+        val rest = text.substring(name.length).trim()
         return when {
             rest.isEmpty() -> null // The title is the address
             rest.startsWith(",") -> rest.drop(1).trim().ifEmpty { null }
-            else -> nameAndAddress // The title is only the beginning of a longer name
+            else -> text // The title is only the beginning of a longer name
         }
+    }
+
+    /**
+     * The address in a [nameAndAddress] as Google Maps writes them: "name, address", or only the address.
+     * Nothing in the text says which, so it's told from what a street looks like.
+     */
+    private fun withoutName(nameAndAddress: String): String {
+        val parts = nameAndAddress.split(',').map { it.trim() }
+        if (parts.size < 2) return nameAndAddress
+        val (first, second) = parts
+        val startsWithName = when {
+            // "Via Dante, 215, 20863 Concorezzo MB"
+            HOUSE_NUMBER.matches(second) -> false
+            // The street comes second: "Bar Dante, Via Dante, 215", "Café Heinemann, Bismarckstraße 91"
+            NUMBERED_STREET.matches(second) || (parts.size > 2 && HOUSE_NUMBER.matches(parts[2])) -> true
+            // "Columbiadamm 160, 12049 Berlin", "Piazza del Duomo, 20122 Milano MI", "Agrate Brianza, 20864 MB"
+            else -> !NUMBERED_STREET.matches(first) && !STREET.matches(first) && first.firstOrNull()?.isDigit() != true && !ONLY_POSTCODE.matches(second)
+        }
+        return if (startsWithName) nameAndAddress.substringAfter(',').trim() else nameAndAddress
     }
 
     /**
