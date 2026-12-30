@@ -2,6 +2,14 @@
 
 Share a place, a route or a link from your phone, and it opens by itself on another Android screen: your car's head unit, a tablet, a second phone.
 
+## 📸 Screenshots
+The Receiver on a ScreenMate, with example places:
+
+| | |
+|---|---|
+| ![A window with three columns of places to choose from](docs/screenshots/place-chooser.png)<br>A Home screen shortcut to a choice of places | ![A small window at the bottom of the map, with the destination and the countdown](docs/screenshots/countdown.png)<br>The countdown before the navigation app opens |
+| ![The favorites on the left and the history on the right](docs/screenshots/favorites-history.png)<br>Favorites and history | ![The settings of a shortcut](docs/screenshots/shortcut-editor.png)<br>The shortcut editor |
+
 ## 📥 Install
 There are two apps:
 - **SendTo ScreenMate** (the Sender): install it on your phone.
